@@ -9,6 +9,7 @@ Use one issue per independently verifiable outcome. Every issue must include: ow
 3. **v2.2.x / release-gate — Make release artifacts and installer version-safe.** Stop fetching branch head/latest by default; require explicit version/digest/checksum, preflight configuration and produce a redacted diagnostic bundle.
 4. **v2.2.x / release-gate — Add readiness and financial golden fixtures.** Cover coverage/unknown states, signal provenance, Model 1/2 separation, cash flow, debt, reserve, planned expense and no-double-count behavior.
 5. **v2.2.x / release-gate — Complete operational security and observability baseline.** Use `docs/security-threat-model-v2.md` to eliminate unsafe production defaults; add image/dependency scans, structured health/backup/worker signals and runbooks; record independent review and mitigation evidence.
+6. **v2.2.x / release-gate — Remediate critical/high production dependency findings.** Start with the Next.js runtime, bcrypt/node-pre-gyp/tar chain, and Nest/multer chain documented in `docs/dependency-audit-2026-09-09.md`; complete API/web/E2E/image/regression evidence before enforcing the audit in CI.
 
 ## Milestone issue breakdown
 
