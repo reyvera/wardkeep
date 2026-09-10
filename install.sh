@@ -3,7 +3,7 @@
 # Wardkeep — Self-Hosted Installation Script
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/reyvera/wardkeep/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/reyvera/wardkeep/v2.2.0/install.sh | bash
 #
 # Or manually:
 #   bash install.sh
@@ -12,7 +12,14 @@
 set -e
 
 INSTALL_DIR="${WARDKEEP_DIR:-$HOME/wardkeep}"
-REPO_URL="https://raw.githubusercontent.com/reyvera/wardkeep/main"
+WARDKEEP_VERSION="${WARDKEEP_VERSION:-2.2.0}"
+case "$WARDKEEP_VERSION" in
+  *[!0-9A-Za-z.-]* | '')
+    echo "Error: WARDKEEP_VERSION must be a release version such as 2.2.0."
+    exit 1
+    ;;
+esac
+REPO_URL="https://raw.githubusercontent.com/reyvera/wardkeep/v${WARDKEEP_VERSION}"
 
 echo ""
 echo "  ╔══════════════════════════════════════╗"
@@ -30,6 +37,7 @@ mkdir -p "$INSTALL_DIR"
 cd "$INSTALL_DIR"
 
 echo "Installing to: $INSTALL_DIR"
+echo "Release version: $WARDKEEP_VERSION"
 echo ""
 
 # Download compose file
@@ -67,6 +75,9 @@ WEB_PORT=3000
 
 # AI Mode: LOCAL (requires Ollama), HYBRID, or CLOUD (requires API key)
 AI_PRIVACY_MODE=CLOUD
+
+# Pin the Compose images to the same release as this installer.
+WARDKEEP_IMAGE_TAG=$WARDKEEP_VERSION
 
 # Session timeout in minutes
 SESSION_TIMEOUT=30

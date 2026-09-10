@@ -234,25 +234,26 @@ cd packages/ai-engine && pnpm test
 ### One-liner install (recommended)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/reyvera/wardkeep/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/reyvera/wardkeep/v2.2.0/install.sh | bash
 ```
 
-This downloads the compose file, generates secure credentials, pulls pre-built images from GHCR, and starts the app. Done in under 2 minutes.
+This downloads the compose file and recovery drill from the matching immutable Git release, generates secure credentials, pins the pre-built images to that release, and starts the app. To install another released version, set `WARDKEEP_VERSION=2.2.1` before running the installer.
 
 ### Manual install (from pre-built images)
 
 ```bash
 # Create a directory and download the compose file
 mkdir ~/wardkeep && cd ~/wardkeep
-curl -fsSL https://raw.githubusercontent.com/reyvera/wardkeep/main/docker-compose.prod.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/reyvera/wardkeep/v2.2.0/docker-compose.prod.yml -o docker-compose.yml
 mkdir -p scripts
-curl -fsSL https://raw.githubusercontent.com/reyvera/wardkeep/main/scripts/verify-postgres-recovery.sh \
+curl -fsSL https://raw.githubusercontent.com/reyvera/wardkeep/v2.2.0/scripts/verify-postgres-recovery.sh \
   -o scripts/verify-postgres-recovery.sh
 chmod 700 scripts/verify-postgres-recovery.sh
 
 # Create .env with your encryption key
 echo "ENCRYPTION_KEY=$(openssl rand -hex 32)" > .env
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
+echo "WARDKEEP_IMAGE_TAG=2.2.0" >> .env
 
 # Pull and start
 docker compose pull
@@ -278,7 +279,17 @@ docker compose up -d --build
 
 ```bash
 # Pre-built images
-cd ~/wardkeep && docker compose pull && docker compose up -d
+cd ~/wardkeep
+# First run the recovery drill, then choose an explicit released version.
+./scripts/verify-postgres-recovery.sh
+WARDKEEP_VERSION=2.2.1
+curl -fsSL "https://raw.githubusercontent.com/reyvera/wardkeep/v${WARDKEEP_VERSION}/docker-compose.prod.yml" -o docker-compose.yml
+curl -fsSL "https://raw.githubusercontent.com/reyvera/wardkeep/v${WARDKEEP_VERSION}/scripts/verify-postgres-recovery.sh" -o scripts/verify-postgres-recovery.sh
+chmod 700 scripts/verify-postgres-recovery.sh
+grep -q '^WARDKEEP_IMAGE_TAG=' .env \
+  && sed -i.bak "s/^WARDKEEP_IMAGE_TAG=.*/WARDKEEP_IMAGE_TAG=${WARDKEEP_VERSION}/" .env \
+  || echo "WARDKEEP_IMAGE_TAG=${WARDKEEP_VERSION}" >> .env
+docker compose pull && docker compose up -d
 
 # From source
 cd wardkeep && git pull && docker compose up -d --build
@@ -312,13 +323,14 @@ If you use a Docker management UI like Dockge, create a stack with the contents 
 | `REDIS_PORT`                 | 6379                                                   | Redis port                                                                                                                              |
 | `CORS_ORIGINS`               | localhost and 127.0.0.1 port 3000                      | Comma-separated browser origins allowed to call the API; set this to the public web domain.                                             |
 | `WARDKEEP_PUBLIC_URL`        | _(unset)_                                              | Required only to initiate remote-backup pairing. Public HTTPS origin for this deployment; no path, credentials, query, or fragment.     |
-| `WARDKEEP_REMOTE_BACKUP_DIR` | /data/remote-backups                                   | Durable directory for opaque remote-backup blobs. Compose overrides it to a path inside the persistent backups volume.                 |
+| `WARDKEEP_REMOTE_BACKUP_DIR` | /data/remote-backups                                   | Durable directory for opaque remote-backup blobs. Compose overrides it to a path inside the persistent backups volume.                  |
 | `AI_PRIVACY_MODE`            | LOCAL                                                  | AI routing: LOCAL, HYBRID, or CLOUD. LOCAL in Docker requires the optional `ai` profile.                                                |
 | `OLLAMA_URL`                 | http://localhost:11434                                 | Ollama endpoint for local AI                                                                                                            |
 | `WARDKEEP_BACKUP_DIR`        | /data/backups                                          | Durable directory for AES-256-GCM encrypted household backups. Docker Compose mounts the persistent `backups` volume here.              |
 | `SESSION_TIMEOUT`            | 30                                                     | Session inactivity timeout in minutes                                                                                                   |
 | `PORT`                       | 4000                                                   | API server port                                                                                                                         |
 | `WEB_PORT`                   | 3000                                                   | Host port for web UI (prod compose)                                                                                                     |
+| `WARDKEEP_IMAGE_TAG`         | release-specific (for example `2.2.0`)                 | Exact GHCR image version used by production Compose. Change deliberately during an upgrade; never use a branch name as a release tag.   |
 | `DEMO_MODE`                  | false                                                  | Set to `true` to bypass ENCRYPTION_KEY safety check                                                                                     |
 
 ### Minimum Hardware Requirements
