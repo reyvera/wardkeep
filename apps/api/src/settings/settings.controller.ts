@@ -12,10 +12,7 @@ import {
 } from '@nestjs/common';
 
 import { AuthGuard } from '../common/guards/auth.guard';
-import {
-  UserScopeInterceptor,
-  ScopedRequest,
-} from '../common/interceptors/user-scope.interceptor';
+import { UserScopeInterceptor, ScopedRequest } from '../common/interceptors/user-scope.interceptor';
 import { SettingsService } from './settings.service';
 import { UpdateSettingsSchema, ValidateApiKeySchema } from './dto/update-settings.dto';
 
@@ -35,6 +32,12 @@ export class SettingsController {
   async getSettings(@Req() req: ScopedRequest) {
     const userId = req.userId!;
     return this.settingsService.getSettings(userId);
+  }
+
+  /** Retrieves persisted operational evidence for the current household. */
+  @Get('operational-status')
+  async getOperationalStatus(@Req() req: ScopedRequest) {
+    return this.settingsService.getOperationalStatus(req.userId!);
   }
 
   /**
