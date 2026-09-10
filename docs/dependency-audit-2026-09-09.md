@@ -8,12 +8,12 @@ Command run against the checked-in lockfile:
 pnpm audit --prod --audit-level=high
 ```
 
-Result: **60 findings — 3 critical, 30 high, 23 moderate, 4 low.** Do not enable a passing audit gate until this baseline is remediated or each exception has an owner, expiry, compensating control, and documented acceptance.
+Initial result: **60 findings — 3 critical, 30 high, 23 moderate, 4 low.** After upgrading `bcrypt` from 5.1.1 to 6.0.0 and regenerating the lockfile, the result is **45 findings — 2 critical, 19 high, 20 moderate, 4 low.** Do not enable a passing audit gate until this baseline is remediated or each exception has an owner, expiry, compensating control, and documented acceptance.
 
 ## Priority remediation
 
 1. **Next.js 14.2.35 — critical/high.** The audit reports multiple advisories affecting the active web runtime, including unauthenticated remote code execution paths fixed only in later Next.js releases. Plan and test the required supported Next.js/React upgrade as a dedicated v2.2.x security release task; do not treat it as a routine patch.
-2. **`bcrypt` 5.1.1 transitive `@mapbox/node-pre-gyp` / `tar` chain — critical/high.** Upgrade to a supported bcrypt line or remove the vulnerable legacy installation chain, then rebuild native-image compatibility and auth tests on supported Linux hosts.
+2. **`bcrypt` 5.1.1 transitive `@mapbox/node-pre-gyp` / `tar` chain — remediated in v2.2.x.** `bcrypt` 6.0.0 removes the legacy installation chain. Authentication tests, the full API suite, API type-check and worker build passed after the update.
 3. **Nest platform `multer` 2.0.2 chain — high.** Upgrade the compatible Nest platform packages until the patched multer line is selected; test every multipart/import endpoint and size/cleanup failure path.
 4. **Next.js transitive PostCSS/nanoid findings — high.** Resolve as part of the Next.js upgrade, not by forcing unrelated transitive overrides without framework testing.
 
