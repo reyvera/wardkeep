@@ -52,6 +52,10 @@ mkdir -p scripts
 curl -fsSL "$REPO_URL/scripts/verify-postgres-recovery.sh" -o scripts/verify-postgres-recovery.sh
 chmod 700 scripts/verify-postgres-recovery.sh
 
+# Download read-only installation diagnostics from the same immutable release.
+curl -fsSL "$REPO_URL/scripts/wardkeep-doctor.sh" -o scripts/wardkeep-doctor.sh
+chmod 700 scripts/wardkeep-doctor.sh
+
 # Generate .env if it doesn't exist
 if [ ! -f .env ]; then
   echo "→ Generating .env with secure defaults..."
@@ -114,6 +118,7 @@ echo "    Start:    cd $INSTALL_DIR && docker compose up -d"
 echo "    Update:   cd $INSTALL_DIR && docker compose pull && docker compose up -d"
 echo "    Logs:     cd $INSTALL_DIR && docker compose logs -f"
 echo "    Recovery drill: cd $INSTALL_DIR && ./scripts/verify-postgres-recovery.sh"
+echo "    Diagnostics: cd $INSTALL_DIR && ./scripts/wardkeep-doctor.sh"
 echo ""
 echo "  For local AI (requires 8GB+ RAM):"
 echo "    docker compose --profile ai up -d"

@@ -239,6 +239,14 @@ curl -fsSL https://raw.githubusercontent.com/reyvera/wardkeep/v2.2.0/install.sh 
 
 This downloads the compose file and recovery drill from the matching immutable Git release, generates secure credentials, pins the pre-built images to that release, and starts the app. To install another released version, set `WARDKEEP_VERSION=2.2.1` before running the installer.
 
+Run read-only deployment diagnostics at any time:
+
+```bash
+./scripts/wardkeep-doctor.sh
+```
+
+It checks Compose configuration, required services, explicit image tagging, the encryption-key setting, and the API health route. It does not change data or containers.
+
 ### Manual install (from pre-built images)
 
 ```bash
