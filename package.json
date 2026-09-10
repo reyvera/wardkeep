@@ -46,5 +46,10 @@
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
+  },
+  "pnpm": {
+    "overrides": {
+      "multer": "2.3.0"
+    }
   }
 }
