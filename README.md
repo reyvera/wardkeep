@@ -245,7 +245,7 @@ Run read-only deployment diagnostics at any time:
 ./scripts/wardkeep-doctor.sh
 ```
 
-It checks Compose configuration, required services, explicit image tagging, the encryption-key setting, and the API health route. It does not change data or containers.
+It checks Compose configuration, required services, explicit image tagging, production secret settings, and the API health route. It does not change data or containers.
 
 ### Manual install (from pre-built images)
 

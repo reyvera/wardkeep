@@ -34,11 +34,18 @@ if [ -f .env ]; then
   else
     warn 'WARDKEEP_IMAGE_TAG is not set; add an explicit release tag before upgrading.'
   fi
-  if grep -Eq '^ENCRYPTION_KEY=.+$' .env; then
-    pass 'ENCRYPTION_KEY is configured.'
-  else
-    warn 'ENCRYPTION_KEY is missing or empty.'
-  fi
+  encryption_key=$(sed -n 's/^ENCRYPTION_KEY=//p' .env | tail -n 1)
+  case "$encryption_key" in
+    '') warn 'ENCRYPTION_KEY is missing or empty.' ;;
+    change-me-in-production) warn 'ENCRYPTION_KEY still uses the unsafe placeholder.' ;;
+    *) pass 'ENCRYPTION_KEY is configured.' ;;
+  esac
+  postgres_password=$(sed -n 's/^POSTGRES_PASSWORD=//p' .env | tail -n 1)
+  case "$postgres_password" in
+    '') warn 'POSTGRES_PASSWORD is missing or empty.' ;;
+    postgres) warn 'POSTGRES_PASSWORD still uses the unsafe placeholder.' ;;
+    *) pass 'POSTGRES_PASSWORD is configured.' ;;
+  esac
 else
   warn 'No .env file found in this directory.'
 fi
