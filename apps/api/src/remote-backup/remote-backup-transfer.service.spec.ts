@@ -21,6 +21,32 @@ import {
 } from './remote-backup-transfer-client';
 
 describe('RemoteBackupTransferService scheduled syncs', () => {
+  it('does not use another household’s paired peer to send a backup', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
+    const encryptedArchiveForRemote = vi.fn();
+    const service = new RemoteBackupTransferService(
+      { remoteBackupPeer: { findFirst } } as never,
+      {} as never,
+      { encryptedArchiveForRemote } as never,
+      { log: vi.fn() } as never,
+    );
+
+    await expect(
+      service.push('household-1', 'peer-owned-by-household-2', 'backup-1'),
+    ).rejects.toThrow('Remote backup peer is unavailable');
+
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'peer-owned-by-household-2',
+          userId: 'household-1',
+          status: RemoteBackupPeerStatus.PAIRED,
+        },
+      }),
+    );
+    expect(encryptedArchiveForRemote).not.toHaveBeenCalled();
+  });
+
   it('downloads a pushed archive to a fresh temporary location and restores its verified bytes', async () => {
     const body = Buffer.from('opaque portable backup from a paired deployment');
     const remoteBackupId = 'remote-backup-1';
@@ -48,7 +74,9 @@ describe('RemoteBackupTransferService scheduled syncs', () => {
       {
         remoteBackupPeer: {
           findFirst: vi.fn().mockResolvedValue({
-            id: 'peer-1', peerUrl: 'https://peer.example', sharedSecret: 'encrypted-secret',
+            id: 'peer-1',
+            peerUrl: 'https://peer.example',
+            sharedSecret: 'encrypted-secret',
           }),
           updateMany,
         },
@@ -61,18 +89,22 @@ describe('RemoteBackupTransferService scheduled syncs', () => {
     await expect(
       service.restoreRemoteBackup('household-1', 'peer-1', remoteBackupId, 'passphrase'),
     ).resolves.toEqual({ restoredBytes: body.toString('utf8') });
-    expect(downloadRemoteBackupBlob).toHaveBeenCalledWith(expect.objectContaining({
-      destinationPath: expect.stringContaining(`${remoteBackupId}.enc`),
-    }));
+    expect(downloadRemoteBackupBlob).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destinationPath: expect.stringContaining(`${remoteBackupId}.enc`),
+      }),
+    );
     expect(restoreRemoteArchive).toHaveBeenCalledWith(
       'household-1',
       expect.stringContaining(`${remoteBackupId}.enc`),
       'PORTABLE_MANUAL',
       'passphrase',
     );
-    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
-      data: { lastSyncAt: expect.any(Date), lastError: null },
-    }));
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { lastSyncAt: expect.any(Date), lastError: null },
+      }),
+    );
     await expect(readFile(stagedArchivePath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 

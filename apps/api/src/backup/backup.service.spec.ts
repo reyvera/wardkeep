@@ -74,8 +74,17 @@ describe('BackupService local storage', () => {
     const insurancePolicies = [{ id: 'policy-1', userId, provider: 'Wardkeep Mutual' }];
     const investmentHoldings = [{ id: 'holding-1', accountId: 'account-1', symbol: 'WK' }];
     const readinessSnapshots = [{ id: 'snapshot-1', userId, overall: 72 }];
-    const advisorMemories = [{ id: 'memory-1', userId, kind: 'USER_PREFERENCE', summary: 'Monthly review' }];
-    const dailyBriefs = [{ id: 'brief-1', userId, briefingDate: new Date('2026-09-07'), content: { greeting: 'Good morning' } }];
+    const advisorMemories = [
+      { id: 'memory-1', userId, kind: 'USER_PREFERENCE', summary: 'Monthly review' },
+    ];
+    const dailyBriefs = [
+      {
+        id: 'brief-1',
+        userId,
+        briefingDate: new Date('2026-09-07'),
+        content: { greeting: 'Good morning' },
+      },
+    ];
     const capabilitySettings = [{ id: 'capability-1', userId, capabilityId: 'insurance' }];
     const collections: Record<string, unknown[]> = {
       insurancePolicy: insurancePolicies,
@@ -153,8 +162,9 @@ describe('BackupService local storage', () => {
   });
 
   it('rejects another household’s backup before it reads or restores data', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
     const prisma = {
-      backup: { findFirst: vi.fn().mockResolvedValue(null) },
+      backup: { findFirst },
       $transaction: vi.fn(),
     };
 
@@ -166,7 +176,23 @@ describe('BackupService local storage', () => {
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
 
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { id: '99999999-9999-4999-8999-999999999999', userId: 'household-1' },
+    });
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('does not expose another household’s archive for a remote copy', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
+    const service = createService({ backup: { findFirst } });
+
+    await expect(
+      service.encryptedArchiveForRemote('household-1', '99999999-9999-4999-8999-999999999999'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { id: '99999999-9999-4999-8999-999999999999', userId: 'household-1' },
+    });
   });
 
   it('restores an automatic backup of saved future cash-flow events without a passphrase', async () => {
