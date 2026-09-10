@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { Decimal } from 'decimal.js';
 
-import { computePillarScore, Signal } from '@wardkeep/readiness';
+import { checkIdsForSignal, computePillarScore, Signal } from '@wardkeep/readiness';
 
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -118,6 +118,7 @@ export function recommendationCandidate(
   return {
     fingerprint,
     capabilityId: signal.capabilityId,
+    supportingCheckIds: checkIdsForSignal(signal),
     pillar: signal.pillar,
     signalSummary: signal.summary,
     action: route.action,

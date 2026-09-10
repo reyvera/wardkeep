@@ -163,6 +163,7 @@ interface Recommendation {
   priorityExplanation: string;
   confidence: string;
   supportingData: string[];
+  supportingCheckIds: string[];
   relevanceDate: string | null;
   assumptions: string;
   impactPreview: string;
@@ -801,6 +802,11 @@ export default function DashboardPage() {
               {recommendedNextStep.priorityExplanation && (
                 <p className="mt-1 text-xs text-content-tertiary">
                   Why this is suggested: {recommendedNextStep.priorityExplanation}
+                </p>
+              )}
+              {recommendedNextStep.supportingCheckIds.length > 0 && (
+                <p className="mt-1 text-xs text-content-tertiary">
+                  Triggered by: {recommendedNextStep.supportingCheckIds.join(' · ')}
                 </p>
               )}
               {recommendedNextStep.supportingData.length > 0 && (

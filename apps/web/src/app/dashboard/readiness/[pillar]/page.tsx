@@ -44,6 +44,25 @@ interface ReadinessExplanation {
     };
     factors: Signal[];
     notEvaluated: Array<{ id: string; label: string }>;
+    audit: {
+      calculationVersion: string;
+      score: number | null;
+      maximumScore: 100;
+      normalizedScore: number | null;
+      coverage: number;
+      unknownInputs: string[];
+      components: Array<{
+        id: string;
+        title: string;
+        status: 'HEALTHY' | 'INFO' | 'ATTENTION' | 'WARNING' | 'CRITICAL' | 'UNKNOWN' | 'NOT_APPLICABLE';
+        explanation: string;
+        supportingEvidence: string[];
+        missingInputs: string[];
+        recommendedAction: string | null;
+        scoreImpact: number | null;
+        maximumPossibleContribution: number | null;
+      }>;
+    } | null;
   }>;
   dataFreshness: {
     synchronizedAccounts: number;
@@ -245,6 +264,7 @@ export default function ReadinessPillarPage() {
   const observedCapabilities = new Set(signals.map((signal) => signal.capabilityId));
   const trend = data.recentChanges.find((change) => change.pillar === pillar);
   const pillarTrend = data.pillarTrends[pillar];
+  const audit = explanation.audit;
   const Icon = meta.icon;
   const color = assessment.score === null ? 'var(--text-tertiary)' : scoreColor(score);
 
@@ -383,6 +403,40 @@ export default function ReadinessPillarPage() {
           <Link href="/insurance" className="btn-primary whitespace-nowrap">
             Review policies
           </Link>
+        </section>
+      )}
+
+      {audit && (
+        <section className="card">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="card-title">WHY THIS SCORE</h2>
+              <p className="text-sm text-content-secondary">
+                Calculated by Wardkeep · {audit.calculationVersion} · score {audit.score ?? '—'} of {audit.maximumScore} · {audit.coverage}% check coverage
+              </p>
+            </div>
+            <span className="text-xs text-content-tertiary">No AI decides these checks.</span>
+          </div>
+          <ul className="mt-4 divide-y divide-edge">
+            {audit.components.map((check) => (
+              <li key={check.id} className="py-4 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <p className="text-sm font-medium text-content-primary">{check.title}</p>
+                  <p className="text-xs text-content-tertiary">
+                    {check.id} · {check.status.replace(/_/g, ' ')}
+                    {check.scoreImpact !== null ? ` · ${check.scoreImpact >= 0 ? '+' : ''}${check.scoreImpact} score impact` : ''}
+                  </p>
+                </div>
+                <p className="mt-1 text-sm text-content-secondary">{check.explanation}</p>
+                {check.missingInputs.length > 0 && (
+                  <p className="mt-1 text-xs text-accent-yellow">Unknown: {check.missingInputs.join(' · ')}</p>
+                )}
+                {check.recommendedAction && (
+                  <p className="mt-1 text-xs text-content-primary">Next action: {check.recommendedAction}</p>
+                )}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

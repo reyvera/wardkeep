@@ -4,11 +4,13 @@ _Guard your ground._
 
 A private, self-hostable household-readiness platform. Wardkeep starts with finance—spending, income, debt, savings, bills, and cash flow—and is becoming the calm command center for what a household needs to prepare for next.
 
-**The key difference:** Wardkeep deterministically evaluates whole-household readiness across financial and non-financial domains, explains the evidence and gaps behind each assessment, and identifies the next useful action.
+**The key difference:** Wardkeep deterministically evaluates whole-household readiness across financial and non-financial domains, explains the evidence and gaps behind each assessment, and identifies the next useful action. Finance is the starting point, not the product boundary.
 
 ## Core Principle
 
-AI is never the source of truth or the primary competitive differentiator. Deterministic systems handle balances, forecasts, debt calculations, budgets, and readiness evaluation. AI is a foundational support feature: it explains, categorizes, summarizes, detects patterns, and suggests actions.
+AI is never the source of truth. Deterministic math and checks establish household state; AI explains the result. Deterministic systems handle balances, forecasts, debt calculations, budgets, and readiness evaluation. AI is a foundational support feature: it explains, categorizes, summarizes, detects patterns, and presents already-supported actions.
+
+Financial-health scoring, proactive financial checks, forecasting, and AI-generated financial explanations are foundational capabilities rather than Wardkeep’s primary differentiation. Wardkeep differentiates through deterministic, auditable whole-household readiness, explicit data coverage, traceable recommendations, and self-hosted/local intelligence.
 
 ## Tech Stack
 

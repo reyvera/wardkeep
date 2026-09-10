@@ -20,6 +20,21 @@ export {
   computeModel2Overall,
 } from './model-2';
 export type { Model2DirectPillar, Model2Pillar } from './model-2';
+export {
+  READINESS_CHECK_REGISTRY,
+  checkDefinitionForCapability,
+  checkIdsForSignal,
+  coverageForChecks,
+  evaluateReadinessChecks,
+} from './checks';
+export type {
+  ReadinessCheckDefinition,
+  ReadinessCheckApplicability,
+  ReadinessCheckId,
+  ReadinessCheckResult,
+  ReadinessCheckStatus,
+  ReadinessDomain,
+} from './checks';
 export type {
   Observation,
   ActivePillarScores,

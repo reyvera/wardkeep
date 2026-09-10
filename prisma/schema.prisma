@@ -230,6 +230,7 @@ model Recommendation {
   userId               String
   fingerprint          String               @db.VarChar(191)
   capabilityId         String               @db.VarChar(100)
+  supportingCheckIds   String[]             @default([])
   pillar               String               @db.VarChar(30)
   signalSummary        String               @db.VarChar(1000)
   action               String               @db.VarChar(240)

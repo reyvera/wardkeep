@@ -15,6 +15,9 @@ import {
   MODEL_2_EFFECTIVE_DATE,
   MODEL_2_PILLAR_WEIGHTS,
   ReadinessSnapshot,
+  ReadinessCheckResult,
+  coverageForChecks,
+  evaluateReadinessChecks,
 } from '@wardkeep/readiness';
 
 import { PrismaService } from '../prisma/prisma.service';
@@ -81,6 +84,21 @@ export interface ReadinessResponse {
     reason: string | null;
   }>;
   changeWindow: 'since_last_visit' | 'since_last_snapshot' | 'none';
+  /** Stable, deterministic checks behind the current household assessment. */
+  checks: ReadinessCheckResult[];
+  pillarAudits: Record<keyof ActivePillarScores, {
+    calculationVersion: string;
+    score: number | null;
+    maximumScore: 100;
+    normalizedScore: number | null;
+    coverage: number;
+    components: Array<ReadinessCheckResult & {
+      /** Exact weighted effect on the existing 0–100 pillar score, when observed. */
+      scoreImpact: number | null;
+      maximumPossibleContribution: number | null;
+    }>;
+    unknownInputs: string[];
+  }>;
 }
 
 const EXPLANATION_FACTORS: Record<
@@ -538,6 +556,55 @@ export class ReadinessService {
     const signalsWithProvenance = allSignals.map((signal) =>
       withSignalProvenance(signal, freshnessByScope),
     );
+    // Checks are a stable audit layer over the existing deterministic signals.
+    // They never call AI and do not alter the published Model 2 score.
+    const checks = evaluateReadinessChecks([
+      ...allSignals,
+      ...(coverage === 0
+        ? []
+        : [{
+            capabilityId: 'derived-peace',
+            type: 'milestone' as const,
+            magnitude: 0,
+            pillar: 'peace' as const,
+            summary: 'Peace is derived from observed direct readiness pillars and recorded attention items.',
+          }]),
+    ]);
+    const pillarAudits = Object.fromEntries(
+      (Object.keys(pillars) as Array<keyof ActivePillarScores>).map((pillar) => {
+        const pillarChecks = checks.filter((check) => check.pillar === pillar);
+        const pillarSignals = allSignals.filter((signal) => signal.pillar === pillar);
+        const totalWeight = pillarSignals.reduce((sum, signal) => sum + (signal.weight ?? 1), 0);
+        const components = pillarChecks.map((check) => {
+          const checkSignals = pillarSignals.filter(
+            (signal) => signal.capabilityId === check.sourceCalculation.capabilityId,
+          );
+          const checkWeight = checkSignals.reduce((sum, signal) => sum + (signal.weight ?? 1), 0);
+          const weightedSignalTotal = checkSignals.reduce(
+            (sum, signal) => sum + signal.magnitude * (signal.weight ?? 1),
+            0,
+          );
+          return {
+            ...check,
+            scoreImpact: totalWeight === 0 ? null : Math.round((weightedSignalTotal / totalWeight) * 10),
+            maximumPossibleContribution:
+              totalWeight === 0 ? null : Math.round((checkWeight / totalWeight) * 100),
+          };
+        });
+        return [
+          pillar,
+          {
+            calculationVersion: `${pillar}-model-2-v1`,
+            score: pillarAssessments[pillar].score,
+            maximumScore: 100 as const,
+            normalizedScore: pillarAssessments[pillar].score,
+            coverage: coverageForChecks(pillarChecks),
+            components,
+            unknownInputs: pillarChecks.flatMap((check) => check.missingInputs),
+          },
+        ];
+      }),
+    ) as ReadinessResponse['pillarAudits'];
     const topRisks = signalsWithProvenance
       .filter((signal) => signal.type === 'risk' || signal.type === 'warning')
       .sort((a, b) => a.magnitude - b.magnitude)
@@ -575,6 +642,8 @@ export class ReadinessService {
       dataFreshness: freshnessByScope.all,
       recentChanges,
       changeWindow,
+      checks,
+      pillarAudits,
     };
   }
 
@@ -608,6 +677,8 @@ export class ReadinessService {
         return {
           pillar,
           assessment: readiness.pillarAssessments[pillar],
+          audit: readiness.pillarAudits?.[pillar] ?? null,
+          checks: (readiness.checks ?? []).filter((check) => check.pillar === pillar),
           factors,
           notEvaluated: EXPLANATION_FACTORS[pillar].filter((factor) => !evaluated.has(factor.id)),
         };
