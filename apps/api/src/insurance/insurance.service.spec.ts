@@ -48,4 +48,18 @@ describe('InsuranceService payment safeguards', () => {
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
+
+  it('does not update a policy owned by another household', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
+    const update = vi.fn();
+    const service = new InsuranceService({
+      insurancePolicy: { findFirst, update },
+    } as unknown as PrismaService);
+
+    await expect(service.update(userId, 'policy-b', { notes: 'Changed' })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(findFirst).toHaveBeenCalledWith({ where: { id: 'policy-b', userId } });
+    expect(update).not.toHaveBeenCalled();
+  });
 });
