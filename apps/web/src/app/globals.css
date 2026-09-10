@@ -5,6 +5,8 @@
 @layer base {
   /* ─── Dark Theme (default) ──────────────────────────────────────────────── */
   :root {
+    --font-inter:
+      ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --bg-primary: #0d0f12;
     --bg-secondary: #151921;
     --bg-elevated: #1c2230;
@@ -115,7 +117,9 @@
   /* Focus styles */
   *:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent-blue);
+    box-shadow:
+      0 0 0 2px var(--bg-primary),
+      0 0 0 4px var(--accent-blue);
   }
 
   /* Scrollbar styling for dark mode */
