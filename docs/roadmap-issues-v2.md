@@ -8,7 +8,7 @@ Use one issue per independently verifiable outcome. Every issue must include: ow
 2. **v2.2.x / release-gate — Establish repeatable v2.1.1 → v2.2.x upgrade and recovery acceptance.** Preserve fixtures, test a disposable restore, record artifact/digest, migration status, data assertions and recovery timing.
 3. **v2.2.x / release-gate — Make release artifacts and installer version-safe.** Stop fetching branch head/latest by default; require explicit version/digest/checksum, preflight configuration and produce a redacted diagnostic bundle.
 4. **v2.2.x / release-gate — Add readiness and financial golden fixtures.** Cover coverage/unknown states, signal provenance, Model 1/2 separation, cash flow, debt, reserve, planned expense and no-double-count behavior.
-5. **v2.2.x / release-gate — Add operational security and observability baseline.** Threat model auth/restore/pairing/handoff; eliminate unsafe production defaults; add image/dependency scans, structured health/backup/worker signals and runbooks.
+5. **v2.2.x / release-gate — Complete operational security and observability baseline.** Use `docs/security-threat-model-v2.md` to eliminate unsafe production defaults; add image/dependency scans, structured health/backup/worker signals and runbooks; record independent review and mitigation evidence.
 
 ## Milestone issue breakdown
 
