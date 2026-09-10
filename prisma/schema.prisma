@@ -1086,6 +1086,13 @@ model UserSettings {
   user User @relation(fields: [userId], references: [id])
 }
 
+/// Deployment-level liveness evidence written by long-running Wardkeep processes.
+/// This is intentionally not household data and contains no credentials or job payloads.
+model OperationalHeartbeat {
+  component  String   @id @db.VarChar(100)
+  lastSeenAt DateTime @updatedAt
+}
+
 enum AIPrivacyMode {
   LOCAL
   HYBRID

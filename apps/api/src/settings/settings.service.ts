@@ -110,7 +110,7 @@ export class SettingsService {
    * not claim that a worker process is currently running.
    */
   async getOperationalStatus(userId: string) {
-    const [settings, latestBackup, latestReadinessSnapshot, latestDailyBrief, remotePeers] =
+    const [settings, latestBackup, latestReadinessSnapshot, latestDailyBrief, remotePeers, worker] =
       await Promise.all([
         this.prisma.userSettings.findUnique({
           where: { userId },
@@ -144,6 +144,10 @@ export class SettingsService {
             consecutiveFailures: true,
           },
         }),
+        this.prisma.operationalHeartbeat.findUnique({
+          where: { component: 'worker' },
+          select: { lastSeenAt: true },
+        }),
       ]);
 
     return {
@@ -168,6 +172,7 @@ export class SettingsService {
         latestBackupIsAutomated: latestBackup?.isAutomated ?? null,
       },
       remoteCopies: remotePeers,
+      worker: { lastReportedAt: worker?.lastSeenAt ?? null },
     };
   }
 

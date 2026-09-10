@@ -48,6 +48,7 @@ interface OperationalStatus {
     lastError: string | null;
     consecutiveFailures: number;
   }>;
+  worker: { lastReportedAt: string | null };
 }
 
 interface CapabilitySetting {
@@ -661,6 +662,14 @@ export default function SettingsPage() {
                   {operationalStatusQuery.data.remoteCopies.length === 0
                     ? 'None configured'
                     : `${operationalStatusQuery.data.remoteCopies.length} configured; ${operationalStatusQuery.data.remoteCopies.filter((peer) => peer.lastError || peer.consecutiveFailures > 0).length} reporting failures`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-content-secondary">Worker report</dt>
+                <dd className="text-content-primary">
+                  {operationalStatusQuery.data.worker.lastReportedAt
+                    ? new Date(operationalStatusQuery.data.worker.lastReportedAt).toLocaleString()
+                    : 'No report persisted yet'}
                 </dd>
               </div>
             </dl>

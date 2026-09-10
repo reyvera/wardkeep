@@ -31,6 +31,9 @@ describe('SettingsService operational status', () => {
         }),
       },
       remoteBackupPeer: { findMany: vi.fn().mockResolvedValue([]) },
+      operationalHeartbeat: {
+        findUnique: vi.fn().mockResolvedValue({ lastSeenAt: new Date('2026-09-09T04:01:00.000Z') }),
+      },
     };
     const service = new SettingsService(prisma as never, { decrypt: vi.fn() } as never);
 
@@ -38,6 +41,7 @@ describe('SettingsService operational status', () => {
       readiness: { modelVersion: 2 },
       backups: { schedule: 'DAILY', latestBackupIsAutomated: true },
       remoteCopies: [],
+      worker: { lastReportedAt: new Date('2026-09-09T04:01:00.000Z') },
     });
 
     expect(prisma.userSettings.findUnique).toHaveBeenCalledWith(
@@ -53,6 +57,9 @@ describe('SettingsService operational status', () => {
     expect(prisma.remoteBackupPeer.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { userId } }),
     );
+    expect(prisma.operationalHeartbeat.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { component: 'worker' } }),
+    );
   });
 
   it('reports absent records as null instead of inventing health', async () => {
@@ -64,6 +71,7 @@ describe('SettingsService operational status', () => {
       readinessSnapshot: { findFirst },
       dailyBrief: { findFirst },
       remoteBackupPeer: { findMany: vi.fn().mockResolvedValue([]) },
+      operationalHeartbeat: { findUnique: vi.fn().mockResolvedValue(null) },
     };
     const service = new SettingsService(prisma as never, { decrypt: vi.fn() } as never);
 
@@ -76,6 +84,7 @@ describe('SettingsService operational status', () => {
         latestBackupAt: null,
         latestBackupIsAutomated: null,
       },
+      worker: { lastReportedAt: null },
     });
   });
 });
