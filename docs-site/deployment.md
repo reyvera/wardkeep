@@ -124,7 +124,7 @@ cd wardkeep && git pull && docker compose up -d --build
 | Variable                     | Default              | Description                                                                                                                         |
 | :--------------------------- | :------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
 | `ENCRYPTION_KEY`             | _(required)_         | AES-256 key for encrypting API keys and bank tokens. Generate with `openssl rand -hex 32`.                                          |
-| `POSTGRES_PASSWORD`          | postgres             | PostgreSQL password. Set a unique value in production.                                                                              |
+| `POSTGRES_PASSWORD`          | _(required)_         | PostgreSQL password. Generate a unique value; production Compose refuses to start without it.                                       |
 | `DATABASE_URL`               | auto-constructed     | PostgreSQL connection string                                                                                                        |
 | `REDIS_HOST`                 | redis                | Redis hostname                                                                                                                      |
 | `REDIS_PORT`                 | 6379                 | Redis port                                                                                                                          |

@@ -33,7 +33,7 @@ services:
   api:
     image: ghcr.io/reyvera/wardkeep-api:${WARDKEEP_IMAGE_TAG:-2.2.0}
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-wardkeep}?schema=public
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-wardkeep}?schema=public
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
@@ -61,7 +61,7 @@ services:
   worker:
     image: ghcr.io/reyvera/wardkeep-worker:${WARDKEEP_IMAGE_TAG:-2.2.0}
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-wardkeep}?schema=public
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-wardkeep}?schema=public
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - AI_PRIVACY_MODE=${AI_PRIVACY_MODE:-LOCAL}
@@ -80,7 +80,7 @@ services:
     image: postgres:16-alpine
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       - POSTGRES_DB=${POSTGRES_DB:-wardkeep}
     volumes:
       - pg_data:/var/lib/postgresql/data

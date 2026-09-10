@@ -136,6 +136,7 @@ jobs:
       - name: Validate compose configs
         env:
           ENCRYPTION_KEY: ci-validation-placeholder
+          POSTGRES_PASSWORD: ci-validation-placeholder
         run: |
           docker compose config --quiet
           docker compose --profile ai config --quiet
