@@ -175,8 +175,7 @@ const PILLARS: Record<
   peace: {
     label: 'Peace',
     icon: PiggyBank,
-    description:
-      'A derived attention-load signal, not a separate assessment of your well-being. It reflects the least-secure directly evaluated area, recent stability, and recorded household administration that needs attention.',
+    description: 'Reflects household stability and the amount currently needing attention.',
     sources: ['Direct readiness scores', 'Readiness snapshots', 'Recorded maintenance reminders'],
     observed: [
       { capability: 'vehicle-maintenance', label: 'Recorded vehicle maintenance reminders' },
@@ -190,11 +189,9 @@ const PILLARS: Record<
 };
 
 function scoreColor(score: number) {
-  if (score >= 95) return 'var(--accent-green)';
-  if (score >= 80) return 'var(--accent-blue)';
-  if (score >= 60) return 'var(--accent-yellow)';
-  if (score >= 40) return 'var(--accent-orange)';
-  return 'var(--accent-red)';
+  if (score >= 85) return 'var(--status-positive)';
+  if (score >= 60) return 'var(--status-attention)';
+  return 'var(--status-critical)';
 }
 
 function confidenceLabel(coverage: number, staleAccounts = 0) {
@@ -207,10 +204,17 @@ function confidenceLabel(coverage: number, staleAccounts = 0) {
 
 function signalColor(type: Signal['type']) {
   return type === 'risk'
-    ? 'var(--accent-red)'
+    ? 'var(--status-critical)'
     : type === 'warning'
-      ? 'var(--accent-amber)'
-      : 'var(--accent-green)';
+      ? 'var(--status-attention)'
+      : 'var(--status-positive)';
+}
+
+function signalSummaryForDisplay(signal: Signal, pillar: PillarKey) {
+  if (pillar === 'peace' && signal.capabilityId === 'derived-peace') {
+    return 'Peace reflects the least-secure evaluated area and the household attention currently recorded.';
+  }
+  return signal.summary;
 }
 
 export default function ReadinessPillarPage() {
@@ -269,13 +273,13 @@ export default function ReadinessPillarPage() {
   const color = assessment.score === null ? 'var(--text-tertiary)' : scoreColor(score);
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-2xl space-y-6">
       <Link href="/dashboard" className="btn-ghost text-xs w-fit">
         <ArrowLeft size={14} />
         Dashboard
       </Link>
 
-      <section className="card">
+      <section className="border-b border-edge pb-6">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
           <div className="flex gap-3">
             <Icon size={24} style={{ color }} className="mt-1 flex-shrink-0" />
@@ -285,15 +289,15 @@ export default function ReadinessPillarPage() {
               <p className="text-content-secondary max-w-2xl">{meta.description}</p>
             </div>
           </div>
-          <div className="md:text-right">
-            <p className="text-4xl font-bold" style={{ color }}>
-              {assessment.score === null ? '—' : `${score}%`}
+          <div className="shrink-0 border-l border-edge pl-5 md:text-right">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-tertiary">{meta.label} readiness</p>
+            <p className="mt-1 text-4xl font-semibold tracking-[-0.05em]" style={{ color }}>
+              {assessment.score === null ? '—' : score}
             </p>
             <p
-              className={`text-sm mt-1 ${data.dataFreshness.staleAccounts > 0 ? 'text-accent-yellow' : 'text-content-secondary'}`}
+              className={`mt-3 border-t border-edge pt-3 text-xs leading-5 ${data.dataFreshness.staleAccounts > 0 ? 'text-accent-yellow' : 'text-content-secondary'}`}
             >
-              {confidenceLabel(coverage, data.dataFreshness.staleAccounts)} · Wardkeep can check{' '}
-              {coverage}% of this area
+              <span className="font-semibold text-content-primary">Coverage {coverage}%</span> · {confidenceLabel(coverage, data.dataFreshness.staleAccounts)}
             </p>
             {trend && (
               <>
@@ -360,26 +364,22 @@ export default function ReadinessPillarPage() {
                     style={{ color: signalColor(signal.type) }}
                   />
                   <div>
-                    <p className="text-sm text-content-primary">{signal.summary}</p>
+                    <p className="text-sm text-content-primary">{signalSummaryForDisplay(signal, pillar)}</p>
                     <p className="text-xs text-content-tertiary mt-1">
                       {signal.provenance
                         ? `Based on: ${signal.provenance.sources.join(' · ')}`
                         : `${signal.capabilityId.replace(/-/g, ' ')} · current calculation`}
                     </p>
                     {signal.provenance && (
-                      <>
-                        <p
-                          className={`text-xs mt-1 ${signal.provenance.evidenceState === 'stale' ? 'text-accent-yellow' : 'text-content-secondary'}`}
-                        >
-                          Info status: {signal.provenance.evidenceState.replace(/_/g, ' ')}
+                      <details className="mt-2 text-xs text-content-tertiary">
+                        <summary className="cursor-pointer">How this was calculated</summary>
+                        <p className={`mt-2 ${signal.provenance.evidenceState === 'stale' ? 'status-attention' : 'text-content-secondary'}`}>
+                          Information status: {signal.provenance.evidenceState.replace(/_/g, ' ')}
                         </p>
-                        <p className="text-xs text-content-secondary mt-1">
-                          {signal.provenance.method}
-                        </p>
-                        <p className="text-xs text-content-tertiary mt-1">
-                          What this cannot tell you: {signal.provenance.limitation}
-                        </p>
-                      </>
+                        <p className="mt-1">{signal.provenance.method}</p>
+                        {signalSummaryForDisplay(signal, pillar) !== signal.summary && <p className="mt-1">{signal.summary}</p>}
+                        <p className="mt-1">What this cannot tell you: {signal.provenance.limitation}</p>
+                      </details>
                     )}
                   </div>
                 </li>
@@ -423,8 +423,8 @@ export default function ReadinessPillarPage() {
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <p className="text-sm font-medium text-content-primary">{check.title}</p>
                   <p className="text-xs text-content-tertiary">
-                    {check.id} · {check.status.replace(/_/g, ' ')}
-                    {check.scoreImpact !== null ? ` · ${check.scoreImpact >= 0 ? '+' : ''}${check.scoreImpact} score impact` : ''}
+                    {check.status.replace(/_/g, ' ')}
+                    {check.scoreImpact !== null ? ` · ${check.scoreImpact >= 0 ? '+' : ''}${check.scoreImpact} readiness effect` : ''}
                   </p>
                 </div>
                 <p className="mt-1 text-sm text-content-secondary">{check.explanation}</p>
@@ -434,6 +434,11 @@ export default function ReadinessPillarPage() {
                 {check.recommendedAction && (
                   <p className="mt-1 text-xs text-content-primary">Next action: {check.recommendedAction}</p>
                 )}
+                <details className="mt-2 text-xs text-content-tertiary">
+                  <summary className="cursor-pointer">Calculation details</summary>
+                  <p className="mt-1">Check ID: {check.id}{check.maximumPossibleContribution !== null ? ` · importance: ${check.maximumPossibleContribution}` : ''}</p>
+                  {check.supportingEvidence.length > 0 && <p className="mt-1">Evidence: {check.supportingEvidence.join(' · ')}</p>}
+                </details>
               </li>
             ))}
           </ul>

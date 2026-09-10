@@ -406,7 +406,7 @@ export default function DebtPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-page-title text-content-primary">Debt Payoff</h1>
         <button
@@ -420,16 +420,16 @@ export default function DebtPage() {
 
       {/* Summary Cards */}
       {allDebts.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="card">
-            <span className="card-title">SELECTED DEBT</span>
-            <p className="text-2xl font-bold tabular-nums text-accent-red">
+        <section className="finance-summary">
+          <div className="finance-metric">
+            <span className="finance-section-title">Selected debt</span>
+            <p className="mt-2 text-2xl font-semibold tabular-nums text-content-primary">
               ${formatCurrency(totalDebt)}
             </p>
           </div>
-          <div className="card">
-            <span className="card-title">ACCOUNTS</span>
-            <p className="text-2xl font-bold tabular-nums text-content-primary">
+          <div className="finance-metric">
+            <span className="finance-section-title">Accounts</span>
+            <p className="mt-2 text-2xl font-semibold tabular-nums text-content-primary">
               {selectedAccountIds.size}/{accountDebts.length}
               {manualDebts.length > 0 && (
                 <span className="text-sm font-normal text-content-tertiary">
@@ -439,9 +439,9 @@ export default function DebtPage() {
               )}
             </p>
           </div>
-          <div className="card">
-            <span className="card-title">AVG APR</span>
-            <p className="text-2xl font-bold tabular-nums text-content-primary">
+          <div className="finance-metric">
+            <span className="finance-section-title">Average APR</span>
+            <p className="mt-2 text-2xl font-semibold tabular-nums text-content-primary">
               {configuredDebts.length > 0
                 ? (
                     configuredDebts.reduce((sum, d) => sum + d.apr, 0) / configuredDebts.length
@@ -450,12 +450,12 @@ export default function DebtPage() {
               %
             </p>
           </div>
-        </div>
+        </section>
       )}
 
       {/* Account Selection */}
       {accountDebts.length > 0 && (
-        <div className="card space-y-3">
+        <section className="finance-panel space-y-3">
           <div className="flex items-center justify-between">
             <span className="card-title">SELECT ACCOUNTS</span>
             <div className="flex gap-2">
@@ -596,7 +596,7 @@ export default function DebtPage() {
               );
             })}
           </div>
-        </div>
+        </section>
       )}
 
       {/* Manual debts */}

@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Category icon component that renders either an emoji or a colored circle
- * with initials. Supports custom colors for each category.
+ * Category icon component that keeps category recognition subordinate to state.
+ * Emoji mappings remain for familiarity, but the surrounding treatment is neutral.
  *
  * Usage:
  *   <CategoryIcon emoji="🍔" color="#fb923c" />
@@ -132,10 +132,9 @@ export function getCategoryIcon(name?: string): { emoji: string; color: string }
   return { emoji: name.charAt(0).toUpperCase(), color: '#5a6577' };
 }
 
-export function CategoryIcon({ emoji, name, color, size = 'md', className = '' }: CategoryIconProps) {
+export function CategoryIcon({ emoji, name, size = 'md', className = '' }: CategoryIconProps) {
   const defaults = getCategoryIcon(name);
   const displayEmoji = emoji || defaults.emoji;
-  const displayColor = color || defaults.color;
   const sizeClass = SIZE_MAP[size];
 
   // Check if it's an actual emoji or just a letter
@@ -144,13 +143,13 @@ export function CategoryIcon({ emoji, name, color, size = 'md', className = '' }
   return (
     <span
       className={`inline-flex items-center justify-center rounded-full flex-shrink-0 ${sizeClass} ${className}`}
-      style={{ backgroundColor: `${displayColor}20` }}
+      style={{ backgroundColor: 'var(--bg-elevated)' }}
       aria-hidden="true"
     >
       {isEmoji ? (
-        <span className="leading-none">{displayEmoji}</span>
+        <span className="leading-none grayscale opacity-80">{displayEmoji}</span>
       ) : (
-        <span className="font-semibold leading-none" style={{ color: displayColor }}>
+        <span className="font-semibold leading-none text-content-secondary">
           {displayEmoji}
         </span>
       )}

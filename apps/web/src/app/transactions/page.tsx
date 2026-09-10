@@ -17,7 +17,7 @@ import {
   Check,
   Tag,
 } from 'lucide-react';
-import { CategoryIcon, getCategoryIcon } from '@/components/category-icon';
+import { CategoryIcon } from '@/components/category-icon';
 import { CreateRuleModal } from '@/components/create-rule-modal';
 
 interface Transaction {
@@ -235,7 +235,7 @@ export default function TransactionsPage() {
   const categoryMap = new Map((categoriesQuery.data ?? []).map((c) => [c.id, c.name]));
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
@@ -384,7 +384,7 @@ export default function TransactionsPage() {
       )}
 
       {/* Filters */}
-      <div className="card py-3 px-4">
+      <div className="finance-panel">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[200px]">
             <Search
@@ -698,8 +698,8 @@ export default function TransactionsPage() {
             </section>
           )}
 
-          <h2 className="text-section text-content-primary">Reviewed transactions</h2>
-          <div className="space-y-1">
+          <h2 className="finance-section-title">Reviewed transactions</h2>
+          <div>
             {txQuery.data.data.map((tx) => {
               const amt = Math.abs(Number(tx.amount));
               const isCredit = tx.type === 'CREDIT';
@@ -720,7 +720,7 @@ export default function TransactionsPage() {
               return (
                 <div
                   key={tx.id}
-                  className={`card grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-3 px-4 transition-colors duration-150 hover:border-edge-hover md:grid-cols-[auto_minmax(0,1fr)_auto_auto] ${isPending ? 'opacity-70' : ''}`}
+                  className={`relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-edge py-3 transition-colors duration-150 hover:bg-surface-elevated md:grid-cols-[auto_minmax(0,1fr)_auto_auto] ${isPending ? 'opacity-70' : ''}`}
                 >
                   {/* Pending indicator */}
                   {isPending && (
@@ -747,13 +747,7 @@ export default function TransactionsPage() {
                         </span>
                       )}
                       {catName && (
-                        <span
-                          className="category-pill text-[10px]"
-                          style={{
-                            backgroundColor: `${getCategoryIcon(catName).color}15`,
-                            color: getCategoryIcon(catName).color,
-                          }}
-                        >
+                        <span className="category-pill bg-surface-elevated text-[10px] text-content-secondary">
                           {catName}
                         </span>
                       )}
@@ -763,7 +757,7 @@ export default function TransactionsPage() {
                         </span>
                       )}
                       {isOneTime && (
-                        <span className="category-pill text-[10px] bg-accent-purple/10 text-accent-purple">
+                        <span className="category-pill text-[10px] bg-surface-elevated text-content-secondary">
                           One-time
                         </span>
                       )}
@@ -775,7 +769,7 @@ export default function TransactionsPage() {
                       {otherTags.map((tag) => (
                         <span
                           key={tag.tag}
-                          className="category-pill bg-accent-purple/10 text-[10px] text-accent-purple"
+                          className="category-pill bg-surface-elevated text-[10px] text-content-secondary"
                         >
                           {tag.tag}
                         </span>

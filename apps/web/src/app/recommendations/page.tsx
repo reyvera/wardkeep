@@ -8,6 +8,7 @@ import { apiClient } from '@/lib/api-client';
 
 interface Recommendation {
   id: string;
+  pillar: string;
   signalSummary: string;
   action: string;
   actionHref: string;
@@ -36,13 +37,16 @@ interface ReadinessRefresh {
 
 function priorityClass(priority: Recommendation['priority']) {
   if (priority === 'critical') return 'text-accent-red';
-  if (priority === 'high') return 'text-accent-orange';
-  if (priority === 'medium') return 'text-accent-yellow';
+  if (priority === 'high' || priority === 'medium') return 'text-accent-yellow';
   return 'text-accent-blue';
 }
 
 function statusLabel(status: Recommendation['status']) {
   return status.charAt(0) + status.slice(1).toLowerCase();
+}
+
+function pillarLabel(pillar: string) {
+  return pillar.charAt(0).toUpperCase() + pillar.slice(1);
 }
 
 export default function RecommendationsPage() {
@@ -69,9 +73,9 @@ export default function RecommendationsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-page-title">Recommendations</h1>
+        <h1 className="text-page-title">Needs attention</h1>
         <p className="mt-1 text-sm text-content-secondary">
-          The next useful actions Wardkeep can support from the household information available.
+          The household items with the clearest current effect on readiness.
         </p>
       </div>
 
@@ -93,7 +97,7 @@ export default function RecommendationsPage() {
         !readinessQuery.isError &&
         !recommendationsQuery.isError && (
           <>
-            <section className="card">
+            <section className="finance-panel">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h2 className="card-title">ACTIVE ACTIONS</h2>
@@ -106,7 +110,7 @@ export default function RecommendationsPage() {
 
               {active.length === 0 ? (
                 <p className="mt-5 text-sm text-content-tertiary">
-                  No active recommendations. As readiness signals change, useful actions will appear
+                  No active actions. As readiness signals change, useful actions will appear
                   here.
                 </p>
               ) : (
@@ -122,46 +126,32 @@ export default function RecommendationsPage() {
                           className={`mt-0.5 flex-shrink-0 ${priorityClass(recommendation.priority)}`}
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <p className="text-sm font-medium text-content-primary">
-                              {recommendation.signalSummary}
-                            </p>
-                            <span
-                              className={`text-xs font-medium capitalize ${priorityClass(recommendation.priority)}`}
-                            >
-                              Needs attention: {recommendation.priority}
-                            </span>
-                            <span className="text-xs text-content-tertiary">
-                              How serious: {recommendation.severity}
-                            </span>
-                            <span className="text-xs text-content-tertiary">
-                              Info quality: {Math.round(Number(recommendation.confidence) * 100)}%
-                            </span>
-                          </div>
+                          <p className="text-sm font-medium text-content-primary">
+                            {recommendation.signalSummary}
+                          </p>
+                          <p className="mt-1 text-xs font-medium text-content-secondary">
+                            {pillarLabel(recommendation.pillar)} · {recommendation.priority === 'critical' ? 'Urgent' : `${recommendation.priority} impact`}
+                          </p>
                           {recommendation.relevanceDate && (
                             <p className="mt-1 text-xs text-content-secondary">
                               Relevant by {new Date(recommendation.relevanceDate).toLocaleDateString()}.
                             </p>
                           )}
-                          {recommendation.priorityExplanation && (
-                            <p className="mt-1 text-xs text-content-tertiary">
-                              Why this is suggested: {recommendation.priorityExplanation}
-                            </p>
-                          )}
-                          <p className="mt-1 text-xs text-content-tertiary">
-                            Assumption: {recommendation.assumptions}
+                          <p className="mt-2 text-sm leading-5 text-content-secondary">
+                            This is currently included in your <span className="font-medium text-content-primary">{pillarLabel(recommendation.pillar)} readiness</span>. {recommendation.impactPreview}
                           </p>
-                          {recommendation.supportingData.length > 0 && (
-                            <details className="mt-1 text-xs text-content-tertiary">
-                              <summary className="cursor-pointer">Supporting data</summary>
-                              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                          <details className="mt-3 text-xs text-content-tertiary">
+                              <summary className="cursor-pointer text-content-secondary">View evidence and assumptions</summary>
+                              <div className="mt-3 space-y-2 border-l border-edge pl-3">
+                              {recommendation.priorityExplanation && <p><span className="font-medium text-content-secondary">Why this matters:</span> {recommendation.priorityExplanation}</p>}
+                              <p><span className="font-medium text-content-secondary">Evidence confidence:</span> {Math.round(Number(recommendation.confidence) * 100)}%</p>
+                              {recommendation.projectedPillarDelta !== null && <p><span className="font-medium text-content-secondary">Potential pillar effect:</span> approximately {recommendation.projectedPillarDelta >= 0 ? '+' : ''}{recommendation.projectedPillarDelta}</p>}
+                              <ul className="list-disc space-y-0.5 pl-4">
                                 {recommendation.supportingData.map((item) => <li key={item}>{item}</li>)}
                               </ul>
-                            </details>
-                          )}
-                          <p className="mt-1 text-xs text-content-secondary">
-                            Impact preview: {recommendation.impactPreview}
-                          </p>
+                              <p>Assumption: {recommendation.assumptions}</p>
+                              </div>
+                          </details>
                           {(recommendation.estimatedAmount || recommendation.estimatedMonthlyAmount) && (
                             <p className="mt-1 text-xs text-content-secondary">
                               {recommendation.estimatedAmountLabel ?? 'Recorded financial impact'}:{' '}
@@ -179,7 +169,7 @@ export default function RecommendationsPage() {
                           <div className="mt-3 flex flex-wrap items-center gap-2">
                             <Link
                               href={recommendation.actionHref}
-                              className="btn-secondary text-xs"
+                            className="btn-primary text-xs"
                             >
                               {recommendation.action}
                             </Link>
@@ -192,7 +182,7 @@ export default function RecommendationsPage() {
                               }
                               className="btn-ghost text-xs"
                             >
-                              <Check size={14} /> Complete
+                              <Check size={14} /> Mark complete
                             </button>
                             <button
                               onClick={() =>
@@ -203,7 +193,7 @@ export default function RecommendationsPage() {
                               }
                               className="btn-ghost text-xs"
                             >
-                              <X size={14} /> Dismiss
+                              <X size={14} /> Not relevant
                             </button>
                           </div>
                         </div>
@@ -215,7 +205,7 @@ export default function RecommendationsPage() {
             </section>
 
             {history.length > 0 && (
-              <section className="card">
+              <section className="finance-panel">
                 <h2 className="card-title">ACTION HISTORY</h2>
                 <ul className="mt-4 space-y-3">
                   {history.map((recommendation) => (

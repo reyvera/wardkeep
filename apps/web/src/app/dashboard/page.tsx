@@ -16,6 +16,7 @@ import {
   Check,
   X,
   CalendarDays,
+  ChevronRight,
 } from 'lucide-react';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -109,6 +110,9 @@ interface InsurancePolicySummary {
   id: string;
   provider: string;
   type: string;
+  nickname: string | null;
+  premium: string | null;
+  premiumFrequency: 'MONTHLY' | 'QUARTERLY' | 'SEMIANNUAL' | 'ANNUAL' | string;
   renewalDate: string | null;
   deductible: string | null;
   coverageAmount: string | null;
@@ -155,6 +159,7 @@ interface LegacyHistoryPoint {
 
 interface Recommendation {
   id: string;
+  capabilityId: string;
   signalSummary: string;
   action: string;
   actionHref: string;
@@ -168,22 +173,34 @@ interface Recommendation {
   assumptions: string;
   impactPreview: string;
   projectedPillarDelta: number | null;
+  estimatedAmount: string | null;
+  estimatedMonthlyAmount: string | null;
+  estimatedAmountLabel: string | null;
+  estimatedCompletionDays: number | null;
   status: 'ACTIVE' | 'DISMISSED' | 'COMPLETED' | 'RESOLVED';
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 function getScoreColor(score: number): string {
-  if (score >= 95) return 'var(--accent-green)';
-  if (score >= 80) return 'var(--accent-blue)';
-  if (score >= 60) return 'var(--accent-yellow)';
-  if (score >= 40) return 'var(--accent-orange)';
-  return 'var(--accent-red)';
+  if (score >= 85) return 'var(--status-positive)';
+  if (score >= 60) return 'var(--status-attention)';
+  return 'var(--status-critical)';
+}
+
+function actionPillar(capabilityId: string) {
+  return capabilityId === 'insurance' || capabilityId === 'emergency-fund'
+    ? 'Protection'
+    : capabilityId === 'budgets' || capabilityId === 'cashflow' || capabilityId === 'planned-expenses'
+      ? 'Provision'
+      : capabilityId === 'accounts' || capabilityId === 'debt'
+        ? 'Prosperity'
+        : 'Household readiness';
 }
 
 function getScoreLabel(score: number): string {
-  if (score >= 95) return 'Excellent';
-  if (score >= 80) return 'Good';
+  if (score >= 85) return 'Strong';
+  if (score >= 80) return 'Generally well prepared';
   if (score >= 60) return 'Attention';
   if (score >= 40) return 'Warning';
   return 'Critical';
@@ -209,7 +226,7 @@ function getSignalColor(type: Signal['type']): string {
     case 'risk':
       return 'var(--accent-red)';
     case 'warning':
-      return 'var(--accent-amber)';
+      return 'var(--status-attention)';
     case 'opportunity':
       return 'var(--accent-blue)';
     case 'positive':
@@ -225,6 +242,29 @@ function coverageLabel(coverage: number, staleAccounts = 0): string {
   if (coverage >= 40) return 'Some of your picture is filled in';
   if (coverage > 0) return 'Just a little information so far';
   return 'Not enough information yet';
+}
+
+function formatMoney(value: number | null): string | null {
+  if (value === null || !Number.isFinite(value)) return null;
+  return value.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  });
+}
+
+function daysUntilDate(value: string | null): number | null {
+  if (!value) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.ceil((new Date(value).getTime() - today.getTime()) / 86_400_000);
+}
+
+function readinessSummary(score: number | null): string {
+  if (score === null) return 'Add a few household records to begin your readiness assessment.';
+  if (score >= 80) return 'Your household is generally well prepared.';
+  if (score >= 60) return 'Your household is on a solid footing, with a few areas to strengthen.';
+  return 'A few household areas deserve closer attention.';
 }
 
 const PILLAR_META: Record<string, { label: string; icon: typeof Shield; description: string }> = {
@@ -449,9 +489,86 @@ export default function DashboardPage() {
   const incompletePillars = Object.entries(data.pillarAssessments).filter(
     ([pillar, assessment]) => pillar !== 'peace' && assessment.state !== 'known',
   );
+  const evaluatedChecks = data.overallAssessment.evaluatedCapabilities.length;
+  const totalChecks =
+    data.coverage > 0 ? Math.max(evaluatedChecks, Math.round(evaluatedChecks / (data.coverage / 100))) : 0;
+  const unknownChecks = Math.max(0, totalChecks - evaluatedChecks);
+  const nearestRenewal = activePolicies
+    .filter((policy) => policy.renewalDate && (daysUntilDate(policy.renewalDate) ?? -1) >= 0)
+    .sort((a, b) => new Date(a.renewalDate!).getTime() - new Date(b.renewalDate!).getTime())[0];
+  const nextAction = recommendedNextStep;
+  const attentionCount = data.topRisks.length;
+  const actionAmount = nextAction?.estimatedAmount
+    ? Number(nextAction.estimatedAmount)
+    : nearestRenewal?.premium
+      ? Number(nearestRenewal.premium) * (nearestRenewal.premiumFrequency === 'MONTHLY' ? 12 : 1)
+      : null;
+  const actionTitle =
+    nextAction?.capabilityId === 'insurance' && actionAmount !== null && nearestRenewal?.type === 'AUTO'
+      ? `Reserve ${formatMoney(actionAmount)} for auto insurance`
+      : nextAction?.action ?? 'Review household readiness';
 
   return (
     <div>
+      <section className="mx-auto max-w-2xl pb-10">
+        <header className="border-b border-edge pb-6">
+          <div className="flex items-center gap-3 text-content-primary">
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-elevated"><Shield size={18} className="text-content-primary" /></span>
+            <span className="font-serif text-2xl font-semibold tracking-tight">Wardkeep</span>
+            <span className="hidden h-6 border-l border-edge sm:block" />
+            <span className="hidden text-sm italic text-content-secondary sm:block">Guard your ground.</span>
+          </div>
+          <div className="mt-6 flex items-start justify-between gap-4">
+            <div><h1 className="text-2xl font-semibold tracking-[-0.03em]">Good morning.</h1><p className="mt-1 text-base text-content-secondary">Here’s your household today.</p></div>
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-elevated text-sm font-medium text-content-secondary" aria-label="Household profile">WK</span>
+          </div>
+        </header>
+
+        <section className="grid grid-cols-1 gap-6 border-b border-edge py-6 sm:grid-cols-2">
+          <div>
+            <p className="finance-section-title">Household readiness</p>
+            <div className="mt-2 flex items-end gap-2"><span className="text-6xl font-semibold leading-none tracking-[-0.07em] tabular-nums">{observedOverall ?? '—'}</span><span className="mb-1 text-2xl text-content-tertiary">/100</span></div>
+            <p className="mt-2 text-sm font-medium text-content-primary">{readinessSummary(observedOverall).replace('Your household is ', '').replace('.', '')}.</p>
+            {selectedTrendWindow?.delta !== null && selectedTrendWindow?.delta !== undefined && <p className={`mt-2 text-sm ${selectedTrendWindow.delta >= 0 ? 'status-positive' : 'status-critical'}`}>{selectedTrendWindow.delta >= 0 ? '↑' : '↓'} {Math.abs(selectedTrendWindow.delta)} since last week</p>}
+          </div>
+          <div className="border-l border-edge pl-5">
+            <p className="finance-section-title">Coverage</p>
+            <p className="mt-2 text-4xl font-semibold leading-none tabular-nums">{data.coverage}%</p>
+            <p className="mt-2 text-sm leading-5 text-content-secondary">Wardkeep can assess most of your household picture.</p>
+            <p className="mt-2 text-xs text-content-tertiary">{evaluatedChecks} checks evaluated{unknownChecks > 0 ? ` · ${unknownChecks} area${unknownChecks === 1 ? '' : 's'} unknown` : ''}</p>
+          </div>
+        </section>
+
+        <section className="py-6">
+          <h2 className="finance-section-title">The four pillars</h2>
+          <div className="mt-2">
+            {Object.entries(data.pillars).map(([key, score]) => {
+              const assessment = data.pillarAssessments[key];
+              const visualScore = assessment?.score === null || !assessment ? 0 : score;
+              const color = assessment?.score === null || !assessment ? 'var(--status-unknown)' : getScoreColor(score);
+              const Icon = PILLAR_META[key]?.icon ?? Shield;
+              const state = assessment?.score === null ? 'Unknown' : key === 'protection' && score >= 70 ? 'Good, with gaps' : key === 'provision' && score < 85 ? 'Needs attention' : getScoreLabel(score);
+              return <Link key={key} href={`/dashboard/readiness/${key}`} className="group grid grid-cols-[3.4rem_minmax(0,1fr)_1.15rem] items-center gap-3 border-b border-edge py-3 first:border-t hover:bg-surface-elevated">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-elevated"><Icon size={21} className="text-content-secondary" /></span>
+                <span className="min-w-0"><span className="flex items-baseline gap-3"><span className="text-base font-semibold text-content-primary">{PILLAR_META[key]?.label ?? key}</span><span className="text-lg font-semibold tabular-nums text-content-primary">{assessment?.score === null ? '—' : score}</span><span className="min-w-0 truncate text-xs font-medium" style={{ color }}>{state}</span></span><span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-elevated"><span className="block h-full rounded-full" style={{ width: `${visualScore}%`, backgroundColor: color }} /></span></span>
+                <ChevronRight size={18} className="text-content-tertiary transition-transform group-hover:translate-x-0.5" />
+              </Link>;
+            })}
+          </div>
+        </section>
+
+        <section className="overflow-hidden rounded-2xl border border-accent-yellow/25 bg-accent-yellow/5">
+          <div className="flex items-center justify-between gap-3 px-5 py-4"><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-yellow/15"><AlertTriangle size={18} className="status-attention" /></span><div><h2 className="finance-section-title text-accent-yellow">Needs attention</h2><p className="mt-1 text-sm text-content-primary">{attentionCount} area{attentionCount === 1 ? '' : 's'} currently have the biggest impact on readiness.</p></div></div><Link href="/recommendations" className="text-sm text-accent-blue">View all</Link></div>
+          {nextAction && <div className="flex flex-col gap-4 border-t border-accent-yellow/15 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="finance-section-title text-accent-yellow">Next best action</p><h3 className="mt-1 text-base font-semibold text-content-primary">{actionTitle}</h3><p className="mt-1 text-xs text-content-secondary">{actionPillar(nextAction.capabilityId)} · {nextAction.priority === 'critical' ? 'Urgent' : `${nextAction.priority[0].toUpperCase()}${nextAction.priority.slice(1)} impact`}{nextAction.estimatedCompletionDays ? ` · ~${nextAction.estimatedCompletionDays} minutes` : ''}</p></div><Link href={nextAction.actionHref} className="btn-primary shrink-0 text-sm">{nextAction.action}<ChevronRight size={15} /></Link></div>}
+        </section>
+
+        <section className="mt-6 rounded-2xl border border-edge px-5 py-4">
+          <div className="flex items-center justify-between"><div className="flex items-center gap-2"><CalendarDays size={17} className="status-info" /><h2 className="finance-section-title">Coming up</h2></div><Link href="/timeline" className="text-sm text-accent-blue">View all</Link></div>
+          <div className="mt-3 divide-y divide-edge">{comingUp.slice(0, 3).map((event) => <Link key={event.id} href={event.href} className="grid grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-3 py-3 first:pt-0"><span className="min-w-0 text-sm text-content-primary">{event.title}</span><span className="text-xs text-content-secondary">{new Date(event.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span><ChevronRight size={15} className="text-content-tertiary" /></Link>)}{comingUp.length === 0 && <p className="py-2 text-sm text-content-secondary">No recorded household events are coming up.</p>}</div>
+        </section>
+      </section>
+
+      <div className="hidden">
       {/* Header with link to detailed analytics */}
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-page-title">Dashboard</h1>
@@ -746,9 +863,9 @@ export default function DashboardPage() {
                   {trend.elapsedDays ? ` over ${trend.elapsedDays} days` : ''}
                 </p>
               )}
-              {pillarSignals.map((signal) => (
+              {pillarSignals.map((signal, index) => (
                 <p
-                  key={signal.capabilityId}
+                  key={`${signal.capabilityId}-${signal.type}-${index}`}
                   className="text-xs text-content-secondary mt-1 line-clamp-2"
                 >
                   {signal.summary}
@@ -759,6 +876,9 @@ export default function DashboardPage() {
         })}
       </div>
 
+      </div>
+
+      <div className="hidden">
       {incompletePillars.length > 0 && (
         <section className="card mb-6 border-accent-blue/20 bg-accent-blue/5">
           <h2 className="card-title">COMPLETE YOUR HOUSEHOLD PICTURE</h2>
@@ -1177,6 +1297,7 @@ export default function DashboardPage() {
             ))}
           </ul>
         )}
+      </div>
       </div>
     </div>
   );

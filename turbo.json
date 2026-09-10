@@ -1,4 +1,5 @@
 {
+  "globalEnv": ["CORS_ORIGINS"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

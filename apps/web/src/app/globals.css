@@ -32,6 +32,13 @@
     --accent-purple: #a78bfa;
     --accent-orange: #fb923c;
 
+    /* Semantic state tokens. Product areas use iconography; state uses colour. */
+    --status-positive: var(--accent-green);
+    --status-attention: var(--accent-yellow);
+    --status-critical: var(--accent-red);
+    --status-informational: var(--accent-blue);
+    --status-unknown: var(--text-tertiary);
+
     --chart-1: #4a9eff;
     --chart-2: #34d399;
     --chart-3: #a78bfa;
@@ -72,6 +79,12 @@
     --accent-yellow: #d97706;
     --accent-purple: #7c3aed;
     --accent-orange: #ea580c;
+
+    --status-positive: var(--accent-green);
+    --status-attention: var(--accent-yellow);
+    --status-critical: var(--accent-red);
+    --status-informational: var(--accent-blue);
+    --status-unknown: var(--text-tertiary);
 
     --chart-1: #2563eb;
     --chart-2: #059669;
@@ -280,6 +293,45 @@
 
   .progress-fill {
     @apply h-2 rounded-full transition-all duration-300 ease-out;
+  }
+
+  .status-positive { color: var(--status-positive); }
+  .status-attention { color: var(--status-attention); }
+  .status-critical { color: var(--status-critical); }
+  .status-info { color: var(--status-informational); }
+  .status-unknown { color: var(--status-unknown); }
+
+  /* Finance uses the same quiet hierarchy as readiness: one summary, then open rows. */
+  .finance-summary {
+    @apply grid gap-0 border-y border-edge sm:grid-cols-3;
+  }
+
+  .finance-metric {
+    @apply py-4 sm:px-5 sm:first:pl-0 sm:border-r sm:border-edge sm:last:border-r-0;
+  }
+
+  .finance-metric + .finance-metric {
+    @apply border-t border-edge sm:border-t-0;
+  }
+
+  .finance-section-title {
+    @apply text-xs font-semibold uppercase tracking-[0.14em] text-content-tertiary;
+  }
+
+  .finance-row {
+    @apply flex items-center gap-3 border-b border-edge py-4 first:border-t transition-colors duration-150;
+  }
+
+  .finance-row:hover {
+    background-color: var(--bg-elevated);
+  }
+
+  .finance-row-icon {
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-elevated text-content-secondary;
+  }
+
+  .finance-panel {
+    @apply border-y border-edge py-4;
   }
 }
 

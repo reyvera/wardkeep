@@ -55,7 +55,7 @@ const navItems = [
   { href: '/income-sources', label: 'Income sources', icon: Wallet },
   { href: '/dependents', label: 'Dependents', icon: ShieldCheck },
   { href: '/external-commitments', label: 'External commitments', icon: Wallet },
-  { href: '/recommendations', label: 'Recommendations', icon: ListChecks },
+  { href: '/recommendations', label: 'Actions', icon: ListChecks },
   { href: '/timeline', label: 'Timeline', icon: CalendarDays },
   { href: '/chat', label: 'Advisor', icon: MessageSquare },
   { href: '/advisor-memory', label: 'Advisor memory', icon: Brain },

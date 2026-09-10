@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { ChevronLeft, ChevronRight, Copy, Edit3, Plus, X, PieChart } from 'lucide-react';
-import { CategoryIcon, getCategoryIcon } from '@/components/category-icon';
+import { CategoryIcon } from '@/components/category-icon';
 
 interface CategoryProgress {
   categoryId: string;
@@ -203,7 +203,7 @@ export default function BudgetPage() {
   const paceDifference = Number(pace?.differenceFromPace ?? 0);
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <h1 className="text-page-title text-content-primary">Budget</h1>
@@ -223,42 +223,37 @@ export default function BudgetPage() {
         </div>
       </div>
 
-      {/* Summary Cards */}
+      {/* One restrained monthly picture; state, rather than budget categories, carries colour. */}
       {budgetQuery.data && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="card">
-            <span className="card-title">ALLOCATED</span>
-            <p className="text-2xl font-bold tabular-nums text-content-primary">
+        <section className="finance-summary sm:grid-cols-4">
+          <div className="finance-metric">
+            <span className="finance-section-title">Planned</span>
+            <p className="mt-2 text-2xl font-semibold tabular-nums text-content-primary">
               ${formatCurrency(totalAllocated)}
             </p>
           </div>
-          <div className="card">
-            <span className="card-title">SPENT</span>
-            <p className="text-2xl font-bold tabular-nums text-accent-red">
+          <div className="finance-metric">
+            <span className="finance-section-title">Spent</span>
+            <p className="mt-2 text-2xl font-semibold tabular-nums text-content-primary">
               ${formatCurrency(totalSpent)}
             </p>
           </div>
-          <div className="card">
-            <span className="card-title">REMAINING</span>
+          <div className="finance-metric">
+            <span className="finance-section-title">{totalRemaining >= 0 ? 'Left to allocate' : 'Over plan'}</span>
             <p
-              className={`text-2xl font-bold tabular-nums ${totalRemaining >= 0 ? 'text-accent-green' : 'text-accent-red'}`}
+              className={`mt-2 text-2xl font-semibold tabular-nums ${totalRemaining >= 0 ? 'status-positive' : 'status-critical'}`}
             >
               ${formatCurrency(Math.abs(totalRemaining))}
             </p>
-            <p
-              className={`mt-1 text-xs ${totalRemaining >= 0 ? 'text-content-tertiary' : 'text-accent-red'}`}
-            >
-              {totalRemaining >= 0 ? 'left to allocate' : 'over allocated'}
-            </p>
           </div>
-          <div className="card">
-            <span className="card-title">SPENDING PACE</span>
+          <div className="finance-metric">
+            <span className="finance-section-title">Spending pace</span>
             {!pace || pace.projectedMonthEnd === null ? (
               <p className="mt-2 text-sm text-content-tertiary">No recorded pace yet</p>
             ) : (
               <>
                 <p
-                  className={`text-2xl font-bold tabular-nums ${pace.status === 'OVER_PACE' ? 'text-accent-red' : pace.status === 'UNDER_PACE' ? 'text-accent-green' : 'text-accent-blue'}`}
+                  className={`mt-2 text-2xl font-semibold tabular-nums ${pace.status === 'OVER_PACE' ? 'status-critical' : pace.status === 'UNDER_PACE' ? 'status-positive' : 'status-info'}`}
                 >
                   ${formatCurrency(Number(pace.projectedMonthEnd))}
                 </p>
@@ -270,7 +265,7 @@ export default function BudgetPage() {
               </>
             )}
           </div>
-        </div>
+        </section>
       )}
 
       {/* Actions */}
@@ -386,18 +381,20 @@ export default function BudgetPage() {
 
       {/* Category Progress */}
       {budgetQuery.data?.categoryProgress && budgetQuery.data.categoryProgress.length > 0 && (
-        <div className="card space-y-4">
-          <span className="card-title">CATEGORY BREAKDOWN</span>
+        <section>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="finance-section-title">Needs attention</h2>
+            <p className="text-xs text-content-tertiary">Categories with the highest current spend</p>
+          </div>
           {budgetQuery.data.categoryProgress
-            .sort((a, b) => Number(b.spent) - Number(a.spent))
+            .sort((a, b) => Number(b.remaining) - Number(a.remaining))
             .map((cp) => {
               const pct = Math.min(Number(cp.percentUsed), 100);
               const isOver = Number(cp.remaining) < 0;
               const catName = getCategoryName(cp.categoryId);
-              const catIcon = getCategoryIcon(catName);
               return (
-                <div key={cp.categoryId}>
-                  <div className="flex items-center justify-between mb-1.5">
+                <div key={cp.categoryId} className="border-b border-edge py-4 first:border-t">
+                  <div className="flex items-center justify-between gap-3 mb-2">
                     <div className="flex items-center gap-2">
                       <CategoryIcon name={catName} size="sm" />
                       <span className="text-sm font-medium text-content-primary">{catName}</span>
@@ -415,7 +412,9 @@ export default function BudgetPage() {
                           ? 'var(--accent-red)'
                           : pct > 80
                             ? 'var(--accent-yellow)'
-                            : catIcon.color,
+                          : pct > 80
+                            ? 'var(--status-attention)'
+                            : 'var(--status-informational)',
                       }}
                     />
                   </div>
@@ -426,11 +425,11 @@ export default function BudgetPage() {
                       ? `$${formatCurrency(Math.abs(Number(cp.remaining)))} over`
                       : `$${formatCurrency(Number(cp.remaining))} left`}
                   </p>
-                  {Number(cp.rolloverAmount ?? 0) > 0 && <p className="text-[10px] text-accent-green">Plus ${formatCurrency(Number(cp.rolloverAmount))} carried in</p>}
+                  {Number(cp.rolloverAmount ?? 0) > 0 && <p className="text-[10px] status-positive">Plus ${formatCurrency(Number(cp.rolloverAmount))} carried in</p>}
                 </div>
               );
             })}
-        </div>
+        </section>
       )}
     </div>
   );

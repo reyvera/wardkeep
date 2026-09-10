@@ -12,7 +12,17 @@ import { TimelineEvent, TimelineService } from '../timeline/timeline.service';
 export interface MorningBrief {
   greeting: string;
   readiness: { score: number | null; state: 'known' | 'partial' | 'not_evaluated'; coverage: number };
-  priority: { id: string; summary: string; action: string; href: string } | null;
+  priority: {
+    id: string;
+    summary: string;
+    action: string;
+    href: string;
+    pillar: string;
+    priorityExplanation: string;
+    impactPreview: string;
+    supportingCheckIds: string[];
+  } | null;
+  attentionCount: number;
   currentRisk: string | null;
   observations: Array<{
     kind: 'budget_warning' | 'budget_overspent' | 'unusual_charge' | 'spending_shift' | 'categorization_review';
@@ -166,8 +176,13 @@ export class AdvisorService {
             summary: recommendation.signalSummary,
             action: recommendation.action,
             href: recommendation.actionHref,
+            pillar: recommendation.pillar,
+            priorityExplanation: recommendation.priorityExplanation,
+            impactPreview: recommendation.impactPreview,
+            supportingCheckIds: recommendation.supportingCheckIds,
           }
         : null,
+      attentionCount: readiness.topRisks.length,
       currentRisk,
       observations: [...budgetObservations, ...unusualChargeObservations, ...spendingShiftObservations, ...categorizationObservations],
       annualContext,
@@ -183,7 +198,10 @@ export class AdvisorService {
       where: { userId_briefingDate: { userId, briefingDate } },
       select: { content: true },
     });
-    return stored ? (stored.content as unknown as MorningBrief) : this.getMorningBrief(userId, now);
+    const content = stored?.content as Partial<MorningBrief> | undefined;
+    // Older snapshots lack the explicit readiness connection used by the current brief.
+    // Recompute them rather than presenting a less explainable version of today's view.
+    return content?.attentionCount !== undefined ? (content as MorningBrief) : this.getMorningBrief(userId, now);
   }
 
   /** Generates one local, deterministic briefing snapshot per household for the UTC day. */

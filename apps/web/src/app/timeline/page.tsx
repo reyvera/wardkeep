@@ -69,18 +69,11 @@ const eventLabels: Record<TimelineEventKind, string> = {
   CASHFLOW_EVENT: 'Future cash-flow event',
 };
 
-const eventStyles: Record<TimelineEventKind, { icon: string; badge: string }> = {
-  RECURRING_BILL: { icon: 'text-accent-orange', badge: 'bg-accent-orange/10 text-accent-orange' },
-  POLICY_RENEWAL: { icon: 'text-accent-yellow', badge: 'bg-accent-yellow/10 text-accent-yellow' },
-  INCOME: { icon: 'text-accent-green', badge: 'bg-accent-green/10 text-accent-green' },
-  PLANNED_EXPENSE: { icon: 'text-accent-blue', badge: 'bg-accent-blue/10 text-accent-blue' },
-  DEBT_PAYOFF: { icon: 'text-accent-purple', badge: 'bg-accent-purple/10 text-accent-purple' },
-  BUDGET_PERIOD: { icon: 'text-accent-blue', badge: 'bg-accent-blue/10 text-accent-blue' },
-  FINANCIAL_GOAL: { icon: 'text-accent-purple', badge: 'bg-accent-purple/10 text-accent-purple' },
-  VEHICLE_MAINTENANCE: { icon: 'text-accent-orange', badge: 'bg-accent-orange/10 text-accent-orange' },
-  HOME_MAINTENANCE: { icon: 'text-accent-green', badge: 'bg-accent-green/10 text-accent-green' },
-  CASHFLOW_EVENT: { icon: 'text-accent-blue', badge: 'bg-accent-blue/10 text-accent-blue' },
-};
+function eventStyle(event: TimelineEvent) {
+  if (event.status === 'RECORDED_PAST') return { icon: 'text-content-tertiary', badge: 'bg-surface-elevated text-content-secondary' };
+  if (event.actionRequired) return { icon: 'text-accent-yellow', badge: 'bg-accent-yellow/10 text-accent-yellow' };
+  return { icon: 'text-accent-blue', badge: 'bg-accent-blue/10 text-accent-blue' };
+}
 
 function dayKey(date: string) {
   return new Date(date).toLocaleDateString('en-CA', { timeZone: 'UTC' });
@@ -140,7 +133,7 @@ export default function TimelinePage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-page-title">Timeline</h1>
+          <h1 className="text-page-title">Coming up</h1>
           <p className="mt-1 max-w-2xl text-sm text-content-secondary">
             {view === 'UPCOMING'
               ? 'Upcoming dates recorded in your household—not forecasts or inferred obligations.'
@@ -265,12 +258,12 @@ export default function TimelinePage() {
               <div className="space-y-2">
                 {events.map((event) => {
                   const Icon = eventIcons[event.kind];
-                  const style = eventStyles[event.kind];
+                  const style = eventStyle(event);
                   return (
                     <Link
                       key={event.id}
                       href={event.href}
-                      className="card flex items-center gap-4 transition-colors hover:border-accent-blue/40"
+                      className="flex items-center gap-4 border-b border-edge py-4 first:border-t transition-colors hover:bg-surface-elevated"
                     >
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-tertiary">
                         <Icon size={18} className={style.icon} />
