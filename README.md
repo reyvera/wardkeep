@@ -388,6 +388,12 @@ The archive is unencrypted PostgreSQL data; protect it as household data and
 retain or delete it under your backup policy. Set `WARDKEEP_COMPOSE_FILE` when
 using a non-default Compose file, such as `docker-compose.prod.yml`.
 
+For an application-specific recovery check, set `WARDKEEP_RECOVERY_PROBE_SQL`
+to a read-only query that must succeed against the restored disposable
+database. This is particularly useful after a migration that changes a
+critical record shape; the value is passed as a database argument rather than
+evaluated by the shell.
+
 Wardkeep will never automatically synchronize a non-empty database with `db push` or seed demo data. This protects real households, but databases created by older development builds may not have Prisma migration history. For that one-time case:
 
 ```bash
