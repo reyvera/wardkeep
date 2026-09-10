@@ -8,17 +8,17 @@ Scores describe demonstrated repository maturity at `fb29633`, not ambition, rel
 | Financial correctness            |     6 | Dedicated finance logic and tests exist; no published calculation fixture suite, reconciliation policy or broad production-data validation evidence.                        |
 | Readiness correctness            |     6 | Model 2 contract, provenance, coverage, scenarios and tests are substantial; domain coverage/calibration and release-grade golden fixtures remain incomplete.               |
 | Security                         |     5 | Helmet, CORS allowlist, AES-GCM, sessions and rate-limit/lockout tests exist; secret defaults, scanning, signing, threat-model/review evidence and rotation are incomplete. |
-| Authorization / tenant isolation |     4 | Per-user request scoping is pervasive, but no centralized policy/complete negative matrix; no true household or cloud tenant isolation.                                     |
+| Authorization / tenant isolation |     5 | Per-user request scoping is pervasive and the negative-test matrix is now underway; it remains incomplete, and there is no true household or cloud tenant isolation.        |
 | Data durability                  |     6 | Postgres volumes, health checks, backups and recovery drill exist; retention, storage monitoring and failure objectives are not evidenced.                                  |
 | Backup / restore                 |     6 | Manual/scheduled encrypted backup, remote opaque copies and in-app restore exist; cross-deployment portability and recurrent recovery evidence remain gaps.                 |
 | Database upgrades                |     7 | Checked-in forward migrations, strict baseline, startup deploy and CI schema diff are strong; upgrade matrix/rollback playbook need proof.                                  |
 | CI/CD                            |     7 | Build/lint/unit/migration/schema/Docker/Compose/recovery/Chromium E2E are present; security/supply-chain/release provenance are missing.                                    |
-| Deployment                       |     6 | Prebuilt images, health checks and production Compose are available; unpinned latest defaults, TLS/reverse proxy and resource/support hardening remain.                     |
-| Self-host usability              |     5 | One-command script and documentation exist; no version selector, doctor, safe update workflow, robust diagnostics or supported-host test matrix.                            |
+| Deployment                       |     7 | Prebuilt version-pinned images, health checks and production Compose are available; TLS/reverse proxy, resource/support hardening and release provenance remain.            |
+| Self-host usability              |     6 | Version-pinned install/update documentation and a per-household operational view now exist; no doctor, automated upgrade/rollback or supported-host test matrix.            |
 | Cross-platform readiness         |     2 | PWA/browser surface is portable; no Windows/macOS installer, packaging, support contract or platform validation.                                                            |
 | UX consistency                   |     6 | Broad UI/theme/mobile work and launch E2E exist; many new domains increase consistency/accessibility verification needs.                                                    |
 | Documentation                    |     7 | Deployment, recovery, launch acceptance, product and architecture docs are unusually strong; roadmap and public claims needed this re-baseline.                             |
-| Observability                    |     3 | Health endpoints and logs exist; no structured operational telemetry, metrics, alerting, SLOs, tracing or support bundle.                                                   |
+| Observability                    |     4 | Health endpoints, logs and per-household persisted-job diagnostics exist; metrics, alerting, SLOs, tracing, worker liveness and a support bundle remain absent.             |
 | Cloud readiness                  |     1 | Cloud is product intent only; no tenancy/control plane/managed operations.                                                                                                  |
 | Product differentiation          |     7 | The deterministic whole-household readiness thesis and many supporting domains are real; executable capability boundaries and shared-household evidence are not mature.     |
 
@@ -28,14 +28,14 @@ v2.2.0 is **release-worthy as a feature-rich self-hosted preview/stabilization b
 
 ## Top 10 release blockers for 100 unfamiliar households
 
-1. No end-to-end authorization/isolation matrix, especially for ID-based resources and new trusted-access paths.
+1. The authorization/isolation matrix is incomplete, especially for ID-based resources and trusted-access HTTP paths.
 2. The model is user-scoped, not a complete household authorization/data-ownership model.
-3. Installer fetches `main` and `latest` rather than a versioned, verified artifact; no `doctor` or recovery-aware update flow.
+3. Installer and Compose now pin release versions, but no `doctor`, verified artifact provenance, automated upgrade/rollback, or supported-host test matrix exists.
 4. Recovery is implemented but lacks repeated, version-to-version, cross-deployment acceptance evidence and stated RPO/RTO.
 5. No security threat model/independent assessment for auth, backups, remote pairing, restore, or handoff.
 6. Production secrets still have unsafe development fallbacks in non-production Compose/code paths; no rotation/lifecycle policy is evidenced.
 7. No image/dependency scanning, SBOM, signatures/attestations, pinning policy or vulnerability response process.
-8. No meaningful observability, alerting, storage/backup monitoring, or operator support bundle.
+8. Per-household persisted-job diagnostics exist, but no worker liveness, metrics, alerting, storage/backup monitoring, or operator support bundle exists.
 9. Readiness/financial golden fixtures and coverage-calibration release gates are incomplete for the new breadth of signals.
 10. No supported-host/platform matrix, resource checks, reverse-proxy/TLS deployment contract, or unfamiliar-user support runbook.
 
