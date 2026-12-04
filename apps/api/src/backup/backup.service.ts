@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
-import { RemoteBackupRecoveryClass } from '@prisma/client';
+import { type InsurancePolicyMemberRole, RemoteBackupRecoveryClass } from '@prisma/client';
 import { copyFile, mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -113,7 +113,7 @@ export class BackupService {
       readinessScoreChanges,
       settings,
     ] = await Promise.all([
-      this.prisma.account.findMany({ where: { userId } }),
+      this.prisma.account.findMany({ where: { userId }, include: { ownershipMembers: { select: { householdMemberId: true } } } }),
       this.prisma.transaction.findMany({ where: { userId } }),
       this.prisma.transactionTag.findMany({
         where: { transaction: { userId } },
@@ -126,7 +126,7 @@ export class BackupService {
       this.prisma.rule.findMany({ where: { userId } }),
       this.prisma.ruleCondition.findMany({ where: { rule: { userId } } }),
       this.prisma.ruleAction.findMany({ where: { rule: { userId } } }),
-      this.prisma.recurringTransaction.findMany({ where: { userId } }),
+      this.prisma.recurringTransaction.findMany({ where: { userId }, include: { responsibilityMembers: { select: { householdMemberId: true } } } }),
       this.prisma.financialGoal.findMany({ where: { userId } }),
       this.prisma.vehicle.findMany({ where: { userId } }),
       this.prisma.vehicleMaintenance.findMany({ where: { vehicle: { userId } } }),
@@ -141,12 +141,12 @@ export class BackupService {
         where: { holding: { account: { userId } } },
       }),
       this.prisma.realEstateProfile.findMany({ where: { account: { userId } } }),
-      this.prisma.debtProfile.findMany({ where: { userId } }),
-      this.prisma.insurancePolicy.findMany({ where: { userId } }),
+      this.prisma.debtProfile.findMany({ where: { userId }, include: { responsibilityMembers: { select: { householdMemberId: true } } } }),
+      this.prisma.insurancePolicy.findMany({ where: { userId }, include: { memberRelationships: { select: { householdMemberId: true, role: true } } } }),
       this.prisma.estateDocument.findMany({ where: { userId } }),
       this.prisma.incomeSource.findMany({ where: { userId } }),
       this.prisma.dependent.findMany({ where: { userId } }),
-      this.prisma.householdObligation.findMany({ where: { userId } }),
+      this.prisma.householdObligation.findMany({ where: { userId }, include: { responsibilityMembers: { select: { householdMemberId: true } } } }),
       this.prisma.plannedExpense.findMany({ where: { userId } }),
       this.prisma.capabilitySetting.findMany({ where: { userId } }),
       this.prisma.recommendation.findMany({ where: { userId } }),
@@ -194,6 +194,11 @@ export class BackupService {
         `household-member-${index + 1}`,
       ]),
     );
+    function memberRef(id: string) {
+      const ref = householdMemberRefs.get(id);
+      if (!ref) throw new BadRequestException('Backup contains a link outside the household');
+      return ref;
+    }
     const vehicleRefs = new Map(vehicles.map((vehicle, index) => [vehicle.id, `vehicle-${index + 1}`]));
     const debtRefs = new Map(debtProfiles.map((debt, index) => [debt.id, `debt-${index + 1}`]));
     const policyRefs = new Map(
@@ -220,7 +225,8 @@ export class BackupService {
     const backupVehicles = vehicles.map(({ debtProfileId: _debtProfileId, insurancePolicyId: _insurancePolicyId, householdOwnershipScope: _householdOwnershipScope, ...vehicle }) => vehicle);
 
     const payload = JSON.stringify({
-      accounts,
+      ownerUserId: userId,
+      accounts: accounts.map(({ ownershipMembers: _links, ...record }) => record),
       transactions,
       tags,
       categories,
@@ -229,7 +235,7 @@ export class BackupService {
       rules,
       conditions,
       actions,
-      recurring,
+      recurring: recurring.map(({ responsibilityMembers: _links, ...record }) => record),
       financialGoals,
       vehicles: backupVehicles,
       residences: backupResidences,
@@ -261,12 +267,31 @@ export class BackupService {
       investmentHoldings,
       investmentQuoteSnapshots,
       realEstateProfiles,
-      debtProfiles,
-      insurancePolicies,
+      debtProfiles: debtProfiles.map(({ responsibilityMembers: _links, ...record }) => record),
+      insurancePolicies: insurancePolicies.map(({ memberRelationships: _links, ...record }) => record),
       estateDocuments,
-      incomeSources,
+      incomeSources: incomeSources.map(({ householdMemberId, ...income }) => ({
+        ...income, memberRef: householdMemberId ? memberRef(householdMemberId) : null,
+      })),
+      memberLinks: {
+        accounts: accounts.flatMap((record) => (record.ownershipMembers ?? []).map((link) => ({
+          recordId: record.id, memberRef: memberRef(link.householdMemberId),
+        }))),
+        debtProfiles: debtProfiles.flatMap((record) => (record.responsibilityMembers ?? []).map((link) => ({
+          recordId: record.id, memberRef: memberRef(link.householdMemberId),
+        }))),
+        recurring: recurring.flatMap((record) => (record.responsibilityMembers ?? []).map((link) => ({
+          recordId: record.id, memberRef: memberRef(link.householdMemberId),
+        }))),
+        householdObligations: householdObligations.flatMap((record) => (record.responsibilityMembers ?? []).map((link) => ({
+          recordId: record.id, memberRef: memberRef(link.householdMemberId),
+        }))),
+        insurancePolicies: insurancePolicies.flatMap((record) => (record.memberRelationships ?? []).map((link) => ({
+          recordId: record.id, memberRef: memberRef(link.householdMemberId), role: link.role,
+        }))),
+      },
       dependents,
-      householdObligations,
+      householdObligations: householdObligations.map(({ responsibilityMembers: _links, ...record }) => record),
       plannedExpenses,
       capabilitySettings,
       recommendations,
@@ -361,6 +386,9 @@ export class BackupService {
     }
 
     const payload = JSON.parse(decrypted.toString('utf-8'));
+    if (payload.ownerUserId !== undefined && payload.ownerUserId !== userId) {
+      throw new BadRequestException('Restore requires the original owner account ID');
+    }
 
     // Restore in a transaction: delete existing data then re-insert
     await this.prisma.$transaction(async (tx) => {
@@ -609,13 +637,65 @@ export class BackupService {
         await tx.estateDocument.createMany({ data: payload.estateDocuments });
       }
       if (payload.incomeSources?.length) {
-        await tx.incomeSource.createMany({ data: payload.incomeSources });
+        await tx.incomeSource.createMany({ data: payload.incomeSources.map(
+          ({ memberRef, ...income }: { memberRef?: string | null; [key: string]: unknown }) => {
+            if (!memberRef) return income;
+            const householdMemberId = householdMemberIdByRef.get(memberRef);
+            if (!householdMemberId) throw new BadRequestException('Unknown income contributor in archive');
+            return { ...income, householdMemberId };
+          },
+        ) });
       }
       if (payload.dependents?.length) {
         await tx.dependent.createMany({ data: payload.dependents });
       }
       if (payload.householdObligations?.length) {
         await tx.householdObligation.createMany({ data: payload.householdObligations });
+      }
+      if (payload.memberLinks) {
+        // Only attach members to records restored for the authenticated owner.
+        const resolveLinks = <T extends { recordId: string; memberRef: string }>(
+          links: T[], records: { id: string; userId: string }[],
+        ) => {
+          const ids = new Set(records.filter((record) => record.userId === userId).map((record) => record.id));
+          return links.map((link) => {
+            const householdMemberId = householdMemberIdByRef.get(link.memberRef);
+            if (!householdMemberId || !ids.has(link.recordId)) {
+              throw new BadRequestException('Unknown household record or member in archive');
+            }
+            return { ...link, householdMemberId };
+          });
+        };
+        if (payload.memberLinks.accounts?.length) {
+          const links = resolveLinks(payload.memberLinks.accounts, payload.accounts);
+          await tx.accountMember.createMany({ data: links.map((link) => ({
+            accountId: link.recordId, householdMemberId: link.householdMemberId,
+          })) });
+        }
+        if (payload.memberLinks.debtProfiles?.length) {
+          const links = resolveLinks(payload.memberLinks.debtProfiles, payload.debtProfiles);
+          await tx.debtProfileMember.createMany({ data: links.map((link) => ({
+            debtProfileId: link.recordId, householdMemberId: link.householdMemberId,
+          })) });
+        }
+        if (payload.memberLinks.recurring?.length) {
+          const links = resolveLinks(payload.memberLinks.recurring, payload.recurring);
+          await tx.recurringTransactionMember.createMany({ data: links.map((link) => ({
+            recurringTransactionId: link.recordId, householdMemberId: link.householdMemberId,
+          })) });
+        }
+        if (payload.memberLinks.householdObligations?.length) {
+          const links = resolveLinks(payload.memberLinks.householdObligations, payload.householdObligations);
+          await tx.householdObligationMember.createMany({ data: links.map((link) => ({
+            householdObligationId: link.recordId, householdMemberId: link.householdMemberId,
+          })) });
+        }
+        if (payload.memberLinks.insurancePolicies?.length) {
+          const links = resolveLinks<{ recordId: string; memberRef: string; role: InsurancePolicyMemberRole }>(payload.memberLinks.insurancePolicies, payload.insurancePolicies);
+          await tx.insurancePolicyMember.createMany({ data: links.map((link) => ({
+            insurancePolicyId: link.recordId, householdMemberId: link.householdMemberId, role: link.role,
+          })) });
+        }
       }
       if (payload.plannedExpenses?.length) {
         await tx.plannedExpense.createMany({ data: payload.plannedExpenses });

@@ -156,14 +156,22 @@ describe('BackupService local storage', () => {
     ];
     const debtProfiles = [{ id: 'debt-source-1', userId }];
     const collections: Record<string, unknown[]> = {
-      insurancePolicy: insurancePolicies,
+      incomeSource: [{ id: 'income', userId, householdMemberId: 'member-source-alex' }],
+      account: [{ id: 'account', userId, ownershipMembers: [{ householdMemberId: 'member-source-jamie' }] }],
+      recurringTransaction: [{ id: 'recurring', userId, responsibilityMembers: [{ householdMemberId: 'member-source-alex' }] }],
+      householdObligation: [{ id: 'obligation', userId, responsibilityMembers: [{ householdMemberId: 'member-source-jamie' }] }],
+      insurancePolicy: insurancePolicies.map((policy) => ({ ...policy,
+        memberRelationships: [{ role: 'INSURED_PERSON', householdMemberId: 'member-source-jamie' }],
+      })),
       investmentHolding: investmentHoldings,
       readinessSnapshot: readinessSnapshots,
       advisorMemory: advisorMemories,
       dailyBrief: dailyBriefs,
       capabilitySetting: capabilitySettings,
       vehicle: vehicles,
-      debtProfile: debtProfiles,
+      debtProfile: debtProfiles.map((debt) => ({ ...debt,
+        responsibilityMembers: [{ householdMemberId: 'member-source-alex' }],
+      })),
     };
     const prisma = new Proxy(
       {
@@ -206,6 +214,19 @@ describe('BackupService local storage', () => {
     );
     const payload = JSON.parse(decrypted.toString('utf-8'));
 
+    expect(payload.incomeSources).toEqual([{ id: 'income', userId, memberRef: 'household-member-1' }]);
+    const target = restorePrisma(backupId, ['restored-alex', 'restored-jamie']);
+    await createService(target.prisma).restoreBackup(userId, backupId, 'correct passphrase');
+    for (const [model, data] of [
+      ['accountMember', { accountId: 'account', householdMemberId: 'restored-jamie' }],
+      ['debtProfileMember', { debtProfileId: 'debt-source-1', householdMemberId: 'restored-alex' }],
+      ['recurringTransactionMember', { recurringTransactionId: 'recurring', householdMemberId: 'restored-alex' }],
+      ['householdObligationMember', { householdObligationId: 'obligation', householdMemberId: 'restored-jamie' }],
+      ['insurancePolicyMember', { insurancePolicyId: 'policy-1', householdMemberId: 'restored-jamie', role: 'INSURED_PERSON' }],
+      ['incomeSource', { id: 'income', userId, householdMemberId: 'restored-alex' }],
+    ] as const) {
+      expect(target.tx[model].createMany).toHaveBeenCalledWith({ data: [data] });
+    }
     expect(payload.insurancePolicies).toEqual(insurancePolicies);
     expect(payload.investmentHoldings).toEqual(investmentHoldings);
     expect(payload.readinessSnapshots).toEqual(readinessSnapshots);
@@ -246,6 +267,19 @@ describe('BackupService local storage', () => {
         insurancePolicyRef: 'insurance-policy-1',
       },
     ]);
+  });
+
+  it('rejects a replacement login with a different owner ID before modifying records', async () => {
+    const id = '33333333-3333-4333-8333-333333333333';
+    await writeRestorePayload({ ownerUserId: 'original-owner' }, id);
+    const transaction = vi.fn();
+    const service = createService({
+      backup: { findFirst: async () => ({ id, userId: 'replacement-owner', isAutomated: false }) },
+      $transaction: transaction,
+    });
+    await expect(service.restoreBackup('replacement-owner', id, 'residence passphrase'))
+      .rejects.toThrow('original owner account ID');
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('loads a persisted file during restore after a service restart', async () => {
