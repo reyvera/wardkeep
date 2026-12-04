@@ -12,6 +12,7 @@ BACKUP_DIR="${WARDKEEP_BACKUP_DIR:-./backups}"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 ARCHIVE_PATH="${BACKUP_DIR}/wardkeep-${TIMESTAMP}.dump"
 DRILL_DATABASE="wardkeep_recovery_drill_${TIMESTAMP//[^0-9]/}"
+RECOVERY_PROBE_SQL="${WARDKEEP_RECOVERY_PROBE_SQL:-}"
 DRILL_CREATED=false
 
 if ! docker compose version >/dev/null 2>&1; then
@@ -28,6 +29,13 @@ COMPOSE=(docker compose -f "$COMPOSE_FILE")
 
 postgres_exec() {
   "${COMPOSE[@]}" exec -T postgres sh -c "$1"
+}
+
+run_recovery_probe() {
+  "${COMPOSE[@]}" exec -T \
+    -e WARDKEEP_RECOVERY_PROBE_SQL="$RECOVERY_PROBE_SQL" \
+    -e WARDKEEP_RECOVERY_DRILL_DATABASE="$DRILL_DATABASE" \
+    postgres sh -c 'psql -U "$POSTGRES_USER" -d "$WARDKEEP_RECOVERY_DRILL_DATABASE" -v ON_ERROR_STOP=1 -c "$WARDKEEP_RECOVERY_PROBE_SQL"'
 }
 
 cleanup() {
@@ -73,6 +81,11 @@ TABLE_COUNT="$(postgres_exec "psql -U \"\$POSTGRES_USER\" -d \"$DRILL_DATABASE\"
 if [[ ! "$TABLE_COUNT" =~ ^[1-9][0-9]*$ ]]; then
   echo "[wardkeep] Restored database has no public tables; recovery drill failed." >&2
   exit 1
+fi
+
+if [[ -n "$RECOVERY_PROBE_SQL" ]]; then
+  echo "[wardkeep] Running requested restored-data probe..."
+  run_recovery_probe
 fi
 
 echo "[wardkeep] Recovery drill passed: archive is readable and restored $TABLE_COUNT public tables."

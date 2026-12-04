@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
+import { HouseholdContextEditor } from '@/components/household-context-editor';
 import {
   Plus,
   Archive,
@@ -26,6 +27,7 @@ interface Account {
   source: 'synchronized' | 'manual';
   lastUpdatedAt: string;
   freshness: 'current' | 'stale';
+  ownership?: { scope: 'HOUSEHOLD' | 'MEMBER' | 'SHARED' | 'UNKNOWN'; members: Array<{ id: string; displayName: string }> };
 }
 
 interface DebtProfile {
@@ -197,7 +199,7 @@ export default function AccountsPage() {
   const totalBalance = totalAssets + totalAssetValues - totalLiabilities;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <h1 className="text-page-title text-content-primary">Accounts</h1>
@@ -217,19 +219,18 @@ export default function AccountsPage() {
         </button>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="card">
-          <span className="card-title">NET WORTH</span>
+      <section className="finance-summary">
+        <div className="finance-metric">
+          <span className="finance-section-title">Net worth</span>
           <p
-            className={`text-2xl font-bold tabular-nums ${totalBalance >= 0 ? 'text-content-primary' : 'text-accent-red'}`}
+            className={`mt-2 text-2xl font-semibold tabular-nums ${totalBalance >= 0 ? 'text-content-primary' : 'status-critical'}`}
           >
             ${formatCurrency(totalBalance)}
           </p>
         </div>
-        <div className="card">
-          <span className="card-title">ASSETS</span>
-          <p className="text-2xl font-bold tabular-nums text-accent-green">
+        <div className="finance-metric">
+          <span className="finance-section-title">Assets</span>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-content-primary">
             ${formatCurrency(totalAssets + totalAssetValues)}
           </p>
           {totalAssetValues > 0 && (
@@ -238,13 +239,13 @@ export default function AccountsPage() {
             </p>
           )}
         </div>
-        <div className="card">
-          <span className="card-title">LIABILITIES</span>
-          <p className="text-2xl font-bold tabular-nums text-accent-red">
+        <div className="finance-metric">
+          <span className="finance-section-title">Liabilities</span>
+          <p className="mt-2 text-2xl font-semibold tabular-nums status-critical">
             ${formatCurrency(totalLiabilities)}
           </p>
         </div>
-      </div>
+      </section>
 
       {/* Create Form */}
       {showForm && (
@@ -333,7 +334,9 @@ export default function AccountsPage() {
       )}
 
       {accounts.length > 0 ? (
-        <div className="space-y-2">
+        <section>
+          <h2 className="finance-section-title mb-1">Accounts</h2>
+        <div>
           {activeAccounts.map((account) => {
             const bal = Number(account.currentBalance);
             const isDebt = debtTypes.includes(account.type);
@@ -348,10 +351,10 @@ export default function AccountsPage() {
             return (
               <div
                 key={account.id}
-                className="card flex flex-col gap-2 py-4 hover:border-edge-hover transition-colors duration-150"
+                className="finance-row flex-col gap-2 hover:border-edge-hover"
               >
                 <div className="flex items-center gap-4">
-                  <div className="flex items-center justify-center w-10 h-10 rounded-full bg-surface-elevated">
+                  <div className="finance-row-icon">
                     <Icon size={18} className="text-content-secondary" />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -362,6 +365,9 @@ export default function AccountsPage() {
                       {formatAccountType(account.type)} ·{' '}
                       {account.source === 'synchronized' ? 'Synced' : 'Manual'}
                       {account.freshness === 'stale' ? ' · may be outdated' : ''}
+                      {account.ownership?.scope === 'HOUSEHOLD' ? ' · Household' : ''}
+                      {account.ownership?.scope === 'MEMBER' ? ` · ${account.ownership.members.map((member) => member.displayName).join(', ')}` : ''}
+                      {account.ownership?.scope === 'SHARED' ? ` · Joint: ${account.ownership.members.map((member) => member.displayName).join(' + ')}` : ''}
                     </p>
                     {account.type === 'CREDIT_CARD' && account.creditLimit && (
                       <p className="text-xs text-content-tertiary">
@@ -397,6 +403,8 @@ export default function AccountsPage() {
                     </button>
                   </div>
                 </div>
+
+                <HouseholdContextEditor endpoint={`/household-record-relationships/accounts/${account.id}`} label="Ownership" initialScope={account.ownership?.scope ?? 'UNKNOWN'} initialMemberIds={account.ownership?.members.map((member) => member.id) ?? []} />
 
                 {/* Asset value for secured debt accounts */}
                 {isDebt && profile && (
@@ -569,6 +577,7 @@ export default function AccountsPage() {
             </details>
           )}
         </div>
+        </section>
       ) : (
         !accountsQuery.isLoading && (
           <div className="card text-center py-12">

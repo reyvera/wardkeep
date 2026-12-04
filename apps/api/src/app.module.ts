@@ -23,10 +23,13 @@ import { ImportModule } from './import/import.module';
 import { IncomeSourcesModule } from './income-sources/income-sources.module';
 import { HouseholdObligationsModule } from './household-obligations/household-obligations.module';
 import { HouseholdTransitionsModule } from './household-transitions/household-transitions.module';
+import { HouseholdsModule } from './households/households.module';
+import { HouseholdRecordRelationshipsModule } from './household-record-relationships/household-record-relationships.module';
 import { PlannedExpensesModule } from './planned-expenses/planned-expenses.module';
 import { InsuranceModule } from './insurance/insurance.module';
 import { InvestmentsModule } from './investments/investments.module';
 import { RealEstateModule } from './real-estate/real-estate.module';
+import { ResidencesModule } from './residences/residences.module';
 import { RemoteBackupModule } from './remote-backup/remote-backup.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -82,10 +85,13 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     IncomeSourcesModule,
     HouseholdObligationsModule,
     HouseholdTransitionsModule,
+    HouseholdsModule,
+    HouseholdRecordRelationshipsModule,
     PlannedExpensesModule,
     InsuranceModule,
     InvestmentsModule,
     RealEstateModule,
+    ResidencesModule,
     RemoteBackupModule,
   ],
   providers: [

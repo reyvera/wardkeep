@@ -105,13 +105,88 @@ export class SettingsService {
   }
 
   /**
+   * Returns durable, household-scoped operational evidence for the settings UI.
+   * These timestamps describe records that were successfully persisted; they do
+   * not claim that a worker process is currently running.
+   */
+  async getOperationalStatus(userId: string) {
+    const [settings, latestBackup, latestReadinessSnapshot, latestDailyBrief, remotePeers, worker] =
+      await Promise.all([
+        this.prisma.userSettings.findUnique({
+          where: { userId },
+          select: { backupSchedule: true, scheduledBackupLastRunAt: true },
+        }),
+        this.prisma.backup.findFirst({
+          where: { userId },
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true, isAutomated: true },
+        }),
+        this.prisma.readinessSnapshot.findFirst({
+          where: { userId },
+          orderBy: { recordedAt: 'desc' },
+          select: { recordedAt: true, modelVersion: true },
+        }),
+        this.prisma.dailyBrief.findFirst({
+          where: { userId },
+          orderBy: { briefingDate: 'desc' },
+          select: { briefingDate: true, createdAt: true },
+        }),
+        this.prisma.remoteBackupPeer.findMany({
+          where: { userId },
+          orderBy: { updatedAt: 'desc' },
+          select: {
+            id: true,
+            peerName: true,
+            status: true,
+            syncSchedule: true,
+            lastSyncAt: true,
+            lastError: true,
+            consecutiveFailures: true,
+          },
+        }),
+        this.prisma.operationalHeartbeat.findUnique({
+          where: { component: 'worker' },
+          select: { lastSeenAt: true },
+        }),
+      ]);
+
+    return {
+      limitation:
+        'Reported timestamps reflect successfully persisted household records. They do not prove that the background worker is currently running.',
+      readiness: latestReadinessSnapshot
+        ? {
+            lastSnapshotAt: latestReadinessSnapshot.recordedAt,
+            modelVersion: latestReadinessSnapshot.modelVersion,
+          }
+        : null,
+      dailyBrief: latestDailyBrief
+        ? {
+            briefingDate: latestDailyBrief.briefingDate,
+            generatedAt: latestDailyBrief.createdAt,
+          }
+        : null,
+      backups: {
+        schedule: settings?.backupSchedule ?? null,
+        lastScheduledRunAt: settings?.scheduledBackupLastRunAt ?? null,
+        latestBackupAt: latestBackup?.createdAt ?? null,
+        latestBackupIsAutomated: latestBackup?.isAutomated ?? null,
+      },
+      remoteCopies: remotePeers,
+      worker: { lastReportedAt: worker?.lastSeenAt ?? null },
+    };
+  }
+
+  /**
    * Validates an API key format based on the provider.
    * OpenAI keys must start with "sk-", Anthropic keys with "sk-ant-".
    * @param provider - The AI provider ('openai' | 'anthropic')
    * @param apiKey - The API key to validate
    * @returns Object with valid boolean and optional error message
    */
-  validateApiKey(provider: 'openai' | 'anthropic', apiKey: string): { valid: boolean; error?: string } {
+  validateApiKey(
+    provider: 'openai' | 'anthropic',
+    apiKey: string,
+  ): { valid: boolean; error?: string } {
     if (provider === 'openai') {
       if (!apiKey.startsWith('sk-')) {
         return { valid: false, error: 'OpenAI API key must start with "sk-"' };

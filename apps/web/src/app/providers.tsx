@@ -1,41 +1,41 @@
 'use client';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 
+import { OfflineIndicator } from '@/components/offline-indicator';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ToastProvider } from '@/components/toast';
 import { registerServiceWorker } from '@/lib/register-sw';
-import { offlineQueue } from '@/lib/offline-queue';
-import { apiClient } from '@/lib/api-client';
+import { createSessionQueryClient } from '@/lib/session-query-client';
+import { useAuthStore } from '@/lib/auth-store';
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: { queries: { staleTime: 30000 } },
-      }),
-  );
-
+  const token = useAuthStore((state) => state.token);
   useEffect(() => {
     registerServiceWorker();
-    offlineQueue.load();
-
-    // Flush offline queue when coming back online
-    const handleOnline = async () => {
-      const token = apiClient.getToken();
-      const apiBase = apiClient.getApiBase();
-      await offlineQueue.flush(apiBase, token);
+    const syncSession = (event: StorageEvent) => {
+      if (event.storageArea === localStorage && (event.key === 'token' || event.key === null)) {
+        useAuthStore.getState().hydrate();
+      }
     };
-
-    window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
+    window.addEventListener('storage', syncSession);
+    return () => window.removeEventListener('storage', syncSession);
   }, []);
+
+  return <SessionProviders key={token ?? ''}>{children}</SessionProviders>;
+}
+
+function SessionProviders({ children }: { children: React.ReactNode }) {
+  const [queryClient] = useState(createSessionQueryClient);
 
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          {children}
+          <OfflineIndicator />
+        </ToastProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

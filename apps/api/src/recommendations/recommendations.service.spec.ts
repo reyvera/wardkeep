@@ -27,6 +27,7 @@ describe('recommendationCandidate', () => {
     });
     expect(first.confidence.toFixed(2)).toBe('1.00');
     expect(first.supportingData).toContain('Current Wardkeep records');
+    expect(first.supportingCheckIds).toEqual(['WK-PROT-001']);
     expect(first.priorityExplanation).toContain('7/10 observed severity');
     expect(first.fingerprint).toBe(second.fingerprint);
   });

@@ -1,0 +1,18 @@
+import { PrismaClient } from '@prisma/client';
+import type { ReadinessCheckOverride } from '@wardkeep/readiness';
+
+const daysUntil = (date: Date, now: Date) => Math.ceil((date.getTime() - now.getTime()) / 86400000);
+const label = (vehicle: { year: number | null; make: string; model: string; nickname: string | null }) => vehicle.nickname || [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ');
+
+/** Audit-only Vehicle checks. They do not contribute signals or Model 2 scores. */
+export async function vehicleCheckOverrides(prisma: PrismaClient, userId: string): Promise<Record<string, ReadinessCheckOverride>> {
+  const vehicles = await prisma.vehicle.findMany({ where: { userId, isActive: true }, include: { insurancePolicy: { select: { id: true, renewalDate: true, provider: true } } } });
+  if (vehicles.length === 0) return { 'vehicle-registration': { applicable: false }, 'vehicle-insurance-relationship': { applicable: false } };
+  const now = new Date();
+  const registrations = vehicles.filter((vehicle) => vehicle.registrationExpirationDate);
+  const worstRegistration = registrations.map((vehicle) => ({ vehicle, days: daysUntil(vehicle.registrationExpirationDate!, now) })).sort((a, b) => a.days - b.days)[0];
+  const registration = !worstRegistration ? { applicable: true, status: 'UNKNOWN' as const, missingInputs: ['Vehicle registration expiration date'], explanation: 'Wardkeep cannot evaluate registration timing until an expiration date is recorded.', recommendedAction: 'Add a vehicle registration expiration date.', actionTarget: { href: '/vehicles' } } : { applicable: true, status: worstRegistration.days < 0 ? 'WARNING' as const : worstRegistration.days <= 30 ? 'ATTENTION' as const : 'HEALTHY' as const, historicalFacts: { vehicleId: worstRegistration.vehicle.id, vehicleLabel: label(worstRegistration.vehicle), expirationDate: worstRegistration.vehicle.registrationExpirationDate!.toISOString().slice(0, 10), daysUntilExpiration: worstRegistration.days, relationshipState: 'RECORDED' }, supportingEvidence: [`${label(worstRegistration.vehicle)} registration expires in ${worstRegistration.days} days.`], explanation: worstRegistration.days < 0 ? `${label(worstRegistration.vehicle)} registration is overdue.` : worstRegistration.days <= 30 ? `${label(worstRegistration.vehicle)} registration enters its 30-day renewal window.` : `${label(worstRegistration.vehicle)} registration expiration is recorded.`, recommendedAction: worstRegistration.days <= 30 ? `Renew ${label(worstRegistration.vehicle)} registration.` : null, actionTarget: worstRegistration.days <= 30 ? { href: '/vehicles' } : null };
+  const missingInsurance = vehicles.find((vehicle) => !vehicle.insurancePolicy);
+  const insurance = missingInsurance ? { applicable: true, status: 'UNKNOWN' as const, missingInputs: ['Auto policy relationship'], historicalFacts: { vehicleId: missingInsurance.id, vehicleLabel: label(missingInsurance), policyId: null, relationshipState: 'UNKNOWN' }, explanation: `Wardkeep does not have a recorded auto-policy relationship for ${label(missingInsurance)}. This does not mean the vehicle is uninsured.`, recommendedAction: `Link insurance policy for ${label(missingInsurance)}.`, actionTarget: { href: '/vehicles' } } : { applicable: true, status: 'HEALTHY' as const, historicalFacts: { vehicles: vehicles.map((vehicle) => ({ vehicleId: vehicle.id, vehicleLabel: label(vehicle), policyId: vehicle.insurancePolicy?.id, relationshipState: 'RECORDED', renewalDate: vehicle.insurancePolicy?.renewalDate?.toISOString().slice(0, 10) ?? null })) }, explanation: 'Each active vehicle is linked to a recorded auto policy.' };
+  return { 'vehicle-registration': registration, 'vehicle-insurance-relationship': insurance };
+}

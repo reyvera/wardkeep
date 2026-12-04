@@ -13,8 +13,8 @@ export const UpdateAccountSchema = z.object({
     .max(ACCOUNT_NAME_MAX_LENGTH, `Account name must be at most ${ACCOUNT_NAME_MAX_LENGTH} characters`)
     .optional(),
   type: z
-    .nativeEnum(AccountType, {
-      errorMap: () => ({ message: 'Invalid account type' }),
+    .enum(AccountType, {
+      error: 'Invalid account type',
     })
     .optional(),
   currency: z

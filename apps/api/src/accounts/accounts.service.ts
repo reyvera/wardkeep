@@ -35,6 +35,7 @@ export class AccountsService {
       include: {
         transactions: true,
         linkedBankAccounts: { select: { id: true, connection: { select: { lastSyncAt: true } } } },
+        ownershipMembers: { include: { householdMember: { select: { id: true, displayName: true } } } },
       },
       orderBy: { createdAt: 'asc' },
     });
@@ -80,6 +81,7 @@ export class AccountsService {
         creditLimit: account.creditLimit?.toString() ?? null,
         currentBalance,
         isArchived: account.isArchived,
+        ownership: { scope: account.ownershipScope, members: account.ownershipMembers.map((relationship) => relationship.householdMember) },
         createdAt: account.createdAt,
         updatedAt: account.updatedAt,
         source,

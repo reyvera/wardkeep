@@ -317,6 +317,7 @@ async function generateDebtPayoffProgressSignals(
   // Compute total outstanding debt
   let totalDebt = new Decimal(0);
   let highInterestCount = 0;
+  let highInterestDebt = new Decimal(0);
 
   for (const profile of debtProfiles) {
     if (profile.account.isArchived) continue;
@@ -328,6 +329,7 @@ async function generateDebtPayoffProgressSignals(
     const apr = new Decimal(profile.apr.toString());
     if (apr.gt(new Decimal('0.20'))) {
       highInterestCount++;
+      highInterestDebt = highInterestDebt.add(balance);
     }
   }
 
@@ -339,6 +341,7 @@ async function generateDebtPayoffProgressSignals(
       pillar: 'prosperity',
       summary: 'All debts are paid off. Outstanding achievement.',
       weight: 2.0,
+      historicalFacts: { totalDebt: 0, highInterestDebt: 0, projectedPayoffMonths: 0 },
     });
     return signals;
   }
@@ -351,6 +354,7 @@ async function generateDebtPayoffProgressSignals(
       pillar: 'prosperity',
       summary: `${highInterestCount} ${highInterestCount === 1 ? 'debt has' : 'debts have'} APR above 20%. Prioritize these for faster payoff.`,
       weight: 1.5,
+      historicalFacts: { totalDebt: Number(totalDebt.toFixed(2)), highInterestDebt: Number(highInterestDebt.toFixed(2)) },
     });
   }
 
@@ -368,6 +372,7 @@ async function generateDebtPayoffProgressSignals(
       pillar: 'prosperity',
       summary: `Active payoff plan ("${savedPlan.name}") targets debt freedom in ${savedPlan.totalMonths} months.`,
       weight: 1.0,
+      historicalFacts: { totalDebt: Number(totalDebt.toFixed(2)), highInterestDebt: Number(highInterestDebt.toFixed(2)), projectedPayoffMonths: savedPlan.totalMonths },
     });
   } else if (totalDebt.gt(new Decimal('1000'))) {
     signals.push({
@@ -377,6 +382,7 @@ async function generateDebtPayoffProgressSignals(
       pillar: 'prosperity',
       summary: `$${totalDebt.toFixed(2)} in outstanding debt without a payoff plan. Creating one accelerates freedom.`,
       weight: 1.0,
+      historicalFacts: { totalDebt: Number(totalDebt.toFixed(2)), highInterestDebt: Number(highInterestDebt.toFixed(2)), projectedPayoffMonths: null },
     });
   }
 

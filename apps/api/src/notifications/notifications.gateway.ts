@@ -6,25 +6,39 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 
-@WebSocketGateway({ cors: true, namespace: '/notifications' })
+import { AuthService } from '../auth/auth.service';
+import { createCorsOptions } from '../common/config/cors';
+
+@WebSocketGateway({ cors: createCorsOptions(), namespace: '/notifications' })
 export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server!: Server;
 
   private userSockets = new Map<string, Set<string>>();
 
-  handleConnection(client: Socket) {
-    const userId = client.handshake.query['userId'] as string;
-    if (userId) {
-      const sockets = this.userSockets.get(userId) ?? new Set();
+  constructor(private readonly auth: AuthService) {}
+
+  async handleConnection(client: Socket) {
+    const token = this.extractToken(client);
+    if (!token) {
+      client.disconnect(true);
+      return;
+    }
+
+    try {
+      const user = await this.auth.validateSession(token);
+      client.data['userId'] = user.id;
+      const sockets = this.userSockets.get(user.id) ?? new Set();
       sockets.add(client.id);
-      this.userSockets.set(userId, sockets);
-      client.join(`user:${userId}`);
+      this.userSockets.set(user.id, sockets);
+      client.join(`user:${user.id}`);
+    } catch {
+      client.disconnect(true);
     }
   }
 
   handleDisconnect(client: Socket) {
-    const userId = client.handshake.query['userId'] as string;
+    const userId = client.data['userId'] as string | undefined;
     if (userId) {
       const sockets = this.userSockets.get(userId);
       if (sockets) {
@@ -42,5 +56,15 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
    */
   sendToUser(userId: string, event: string, data: unknown) {
     this.server.to(`user:${userId}`).emit(event, data);
+  }
+
+  private extractToken(client: Socket): string | null {
+    const token = client.handshake.auth['token'];
+    if (typeof token === 'string' && token) return token;
+
+    const header = client.handshake.headers.authorization;
+    if (typeof header === 'string' && header.startsWith('Bearer ')) return header.slice(7);
+
+    return null;
   }
 }

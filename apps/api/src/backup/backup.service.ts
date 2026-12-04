@@ -162,6 +162,62 @@ export class BackupService {
       this.prisma.readinessScoreChange.findMany({ where: { snapshot: { userId } } }),
       this.prisma.userSettings.findUnique({ where: { userId } }),
     ]);
+    // Household records are intentionally minimal: they provide portable context
+    // for current household-linked records such as VehicleMember.
+    const household = await this.prisma.household.findUnique({
+      where: { ownerUserId: userId },
+      select: {
+        displayName: true,
+        householdMembers: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            displayName: true,
+            role: true,
+            contributesIncome: true,
+            isFinanciallyResponsible: true,
+            isActive: true,
+            linkedUserId: true,
+          },
+        },
+      },
+    });
+    const vehicleMembers = await this.prisma.vehicleMember.findMany({
+      where: { vehicle: { userId } },
+      select: { vehicleId: true, householdMemberId: true },
+    });
+    const residences = await this.prisma.residence.findMany({ where: { userId } });
+    const residenceMembers = await this.prisma.residenceMember.findMany({ where: { residence: { userId } } });
+    const householdMemberRefs = new Map(
+      (household?.householdMembers ?? []).map((member, index) => [
+        member.id,
+        `household-member-${index + 1}`,
+      ]),
+    );
+    const vehicleRefs = new Map(vehicles.map((vehicle, index) => [vehicle.id, `vehicle-${index + 1}`]));
+    const debtRefs = new Map(debtProfiles.map((debt, index) => [debt.id, `debt-${index + 1}`]));
+    const policyRefs = new Map(
+      insurancePolicies.map((policy, index) => [policy.id, `insurance-policy-${index + 1}`]),
+    );
+    const profileRefs = new Map(realEstateProfiles.map((profile, index) => [profile.id, `real-estate-${index + 1}`]));
+    const assetRefs = new Map(homeAssets.map((asset, index) => [asset.id, `home-asset-${index + 1}`]));
+    const residenceRefs = new Map(residences.map((residence, index) => [residence.id, `residence-${index + 1}`]));
+    const residenceRelationships = residences.map((residence) => ({ residenceRef: residenceRefs.get(residence.id), householdOwnershipScope: residence.householdOwnershipScope, memberRefs: residenceMembers.filter((member) => member.residenceId === residence.id).map((member) => householdMemberRefs.get(member.householdMemberId)).filter((ref): ref is string => Boolean(ref)), realEstateProfileRef: residence.realEstateProfileId ? profileRefs.get(residence.realEstateProfileId) ?? null : null, insurancePolicyRef: residence.insurancePolicyId ? policyRefs.get(residence.insurancePolicyId) ?? null : null, homeAssetRefs: homeAssets.filter((asset) => asset.residenceId === residence.id).map((asset) => assetRefs.get(asset.id)).filter((ref): ref is string => Boolean(ref)) }));
+    const backupResidences = residences.map(({ realEstateProfileId: _realEstateProfileId, insurancePolicyId: _insurancePolicyId, householdOwnershipScope: _householdOwnershipScope, ...residence }) => residence);
+    const backupHomeAssets = homeAssets.map(({ residenceId: _residenceId, ...asset }) => asset);
+    const vehicleRelationships = vehicles.map((vehicle) => ({
+      vehicleRef: vehicleRefs.get(vehicle.id),
+      householdOwnershipScope: vehicle.householdOwnershipScope,
+      memberRefs: vehicleMembers
+        .filter((member) => member.vehicleId === vehicle.id)
+        .map((member) => householdMemberRefs.get(member.householdMemberId))
+        .filter((ref): ref is string => Boolean(ref)),
+      debtProfileRef: vehicle.debtProfileId ? debtRefs.get(vehicle.debtProfileId) ?? null : null,
+      insurancePolicyRef: vehicle.insurancePolicyId
+        ? policyRefs.get(vehicle.insurancePolicyId) ?? null
+        : null,
+    }));
+    const backupVehicles = vehicles.map(({ debtProfileId: _debtProfileId, insurancePolicyId: _insurancePolicyId, householdOwnershipScope: _householdOwnershipScope, ...vehicle }) => vehicle);
 
     const payload = JSON.stringify({
       accounts,
@@ -175,9 +231,28 @@ export class BackupService {
       actions,
       recurring,
       financialGoals,
-      vehicles,
+      vehicles: backupVehicles,
+      residences: backupResidences,
+      residenceRelationships,
+      household: household
+        ? {
+            displayName: household.displayName,
+            members: household.householdMembers.map((member) => ({
+              backupRef: householdMemberRefs.get(member.id),
+              displayName: member.displayName,
+              role: member.role,
+              contributesIncome: member.contributesIncome,
+              isFinanciallyResponsible: member.isFinanciallyResponsible,
+              isActive: member.isActive,
+              // A restore may only reconnect the current owner. Other login links
+              // are deliberately not portable across deployments.
+              linkedToOwner: member.linkedUserId === userId,
+            })),
+          }
+        : null,
+      vehicleRelationships,
       vehicleMaintenance,
-      homeAssets,
+      homeAssets: backupHomeAssets,
       homeMaintenanceTasks,
       emergencyPreparednessItems,
       householdTransitionPlans,
@@ -306,6 +381,7 @@ export class BackupService {
       await tx.financialGoal.deleteMany({ where: { userId } });
       await tx.vehicleMaintenance.deleteMany({ where: { vehicle: { userId } } });
       await tx.vehicle.deleteMany({ where: { userId } });
+      await tx.residence.deleteMany({ where: { userId } });
       await tx.homeMaintenanceTask.deleteMany({ where: { userId } });
       await tx.homeAsset.deleteMany({ where: { userId } });
       await tx.emergencyPreparednessItem.deleteMany({ where: { userId } });
@@ -336,6 +412,47 @@ export class BackupService {
       await tx.bankConnection.deleteMany({ where: { userId } });
       await tx.account.deleteMany({ where: { userId } });
       await tx.userSettings.deleteMany({ where: { userId } });
+
+      // Household members are restored before vehicle relationships. The backup
+      // contains backup-local references, never source member ids. We do not
+      // delete existing members here because older backups do not include every
+      // household-linked record that may reference them.
+      const householdMemberIdByRef = new Map<string, string>();
+      if (payload.household) {
+        const restoredHousehold = await tx.household.upsert({
+          where: { ownerUserId: userId },
+          create: { ownerUserId: userId, displayName: payload.household.displayName ?? null },
+          update: { displayName: payload.household.displayName ?? null },
+        });
+
+        for (const member of payload.household.members ?? []) {
+          if (!member.backupRef) continue;
+          // The owner relationship is the sole linked-user identity that is
+          // portable in a per-user recovery. All other members remain factual
+          // household records without a login link.
+          const existingOwnerMember = member.linkedToOwner
+            ? await tx.householdMember.findFirst({
+                where: { householdId: restoredHousehold.id, linkedUserId: userId },
+                select: { id: true },
+              })
+            : null;
+          const restoredMember =
+            existingOwnerMember ??
+            (await tx.householdMember.create({
+              data: {
+                householdId: restoredHousehold.id,
+                linkedUserId: member.linkedToOwner ? userId : null,
+                displayName: member.displayName,
+                role: member.role,
+                contributesIncome: member.contributesIncome,
+                isFinanciallyResponsible: member.isFinanciallyResponsible,
+                isActive: member.isActive,
+              },
+              select: { id: true },
+            }));
+          householdMemberIdByRef.set(member.backupRef, restoredMember.id);
+        }
+      }
 
       // Re-insert data
       if (payload.accounts?.length) {
@@ -375,7 +492,18 @@ export class BackupService {
         await tx.financialGoal.createMany({ data: payload.financialGoals });
       }
       if (payload.vehicles?.length) {
-        await tx.vehicle.createMany({ data: payload.vehicles });
+        // V1 relationship fields are restored below through portable refs. This
+        // also keeps pre-V1 backups valid, with the schema defaults/nulls.
+        await tx.vehicle.createMany({
+          data: payload.vehicles.map(
+            ({
+              debtProfileId: _debtProfileId,
+              insurancePolicyId: _insurancePolicyId,
+              householdOwnershipScope: _householdOwnershipScope,
+              ...vehicle
+            }: Record<string, unknown>) => vehicle,
+          ),
+        });
       }
       if (payload.vehicleMaintenance?.length) {
         await tx.vehicleMaintenance.createMany({ data: payload.vehicleMaintenance });
@@ -411,6 +539,71 @@ export class BackupService {
       }
       if (payload.insurancePolicies?.length) {
         await tx.insurancePolicy.createMany({ data: payload.insurancePolicies });
+      }
+      if (payload.residenceRelationships?.length) {
+        const residenceIdByRef = new Map<string, string>((payload.residences ?? []).map((residence: { id: string }, index: number) => [`residence-${index + 1}`, residence.id]));
+        const profileIdByRef = new Map<string, string>((payload.realEstateProfiles ?? []).map((profile: { id: string }, index: number) => [`real-estate-${index + 1}`, profile.id]));
+        const policyIdByRef = new Map<string, string>((payload.insurancePolicies ?? []).map((policy: { id: string }, index: number) => [`insurance-policy-${index + 1}`, policy.id]));
+        const assetIdByRef = new Map<string, string>((payload.homeAssets ?? []).map((asset: { id: string }, index: number) => [`home-asset-${index + 1}`, asset.id]));
+        for (const relationship of payload.residenceRelationships) {
+          const residence = (payload.residences ?? []).find((item: { id: string }, index: number) => `residence-${index + 1}` === relationship.residenceRef);
+          const residenceId = residenceIdByRef.get(relationship.residenceRef);
+          if (!residence || !residenceId) continue;
+          const memberIds = (relationship.memberRefs ?? []).map((ref: string) => householdMemberIdByRef.get(ref)).filter((id: string | undefined): id is string => Boolean(id));
+          const scope = relationship.householdOwnershipScope === 'MEMBER' && memberIds.length === 1 ? 'MEMBER' : relationship.householdOwnershipScope === 'SHARED' && memberIds.length >= 2 ? 'SHARED' : relationship.householdOwnershipScope === 'HOUSEHOLD' ? 'HOUSEHOLD' : 'UNKNOWN';
+          await tx.residence.create({ data: { ...residence, householdOwnershipScope: scope, realEstateProfileId: profileIdByRef.get(relationship.realEstateProfileRef) ?? null, insurancePolicyId: policyIdByRef.get(relationship.insurancePolicyRef) ?? null } });
+          if ((scope === 'MEMBER' || scope === 'SHARED') && memberIds.length) await tx.residenceMember.createMany({ data: memberIds.map((householdMemberId: string) => ({ residenceId, householdMemberId })), skipDuplicates: true });
+          for (const assetRef of relationship.homeAssetRefs ?? []) { const assetId = assetIdByRef.get(assetRef); if (assetId) await tx.homeAsset.update({ where: { id: assetId }, data: { residenceId } }); }
+        }
+      }
+      if (payload.vehicleRelationships?.length) {
+        const vehicleIdByRef = new Map<string, string>(
+          payload.vehicles.map((vehicle: { id: string }, index: number) => [
+            `vehicle-${index + 1}`,
+            vehicle.id,
+          ]),
+        );
+        const debtIdByRef = new Map<string, string>(
+          (payload.debtProfiles ?? []).map((debt: { id: string }, index: number) => [
+            `debt-${index + 1}`,
+            debt.id,
+          ]),
+        );
+        const policyIdByRef = new Map<string, string>(
+          (payload.insurancePolicies ?? []).map((policy: { id: string }, index: number) => [
+            `insurance-policy-${index + 1}`,
+            policy.id,
+          ]),
+        );
+        for (const relationship of payload.vehicleRelationships) {
+          const vehicleId = vehicleIdByRef.get(relationship.vehicleRef);
+          if (!vehicleId) continue;
+          const memberIds = (relationship.memberRefs ?? [])
+            .map((ref: string) => householdMemberIdByRef.get(ref))
+            .filter((id: string | undefined): id is string => Boolean(id));
+          const scope =
+            relationship.householdOwnershipScope === 'MEMBER' && memberIds.length === 1
+              ? 'MEMBER'
+              : relationship.householdOwnershipScope === 'SHARED' && memberIds.length >= 2
+                ? 'SHARED'
+                : relationship.householdOwnershipScope === 'HOUSEHOLD'
+                  ? 'HOUSEHOLD'
+                  : 'UNKNOWN';
+          await tx.vehicle.update({
+            where: { id: vehicleId },
+            data: {
+              householdOwnershipScope: scope,
+              debtProfileId: debtIdByRef.get(relationship.debtProfileRef) ?? null,
+              insurancePolicyId: policyIdByRef.get(relationship.insurancePolicyRef) ?? null,
+            },
+          });
+          if ((scope === 'MEMBER' || scope === 'SHARED') && memberIds.length) {
+            await tx.vehicleMember.createMany({
+              data: memberIds.map((householdMemberId: string) => ({ vehicleId, householdMemberId })),
+              skipDuplicates: true,
+            });
+          }
+        }
       }
       if (payload.estateDocuments?.length) {
         await tx.estateDocument.createMany({ data: payload.estateDocuments });

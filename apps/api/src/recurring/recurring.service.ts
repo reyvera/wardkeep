@@ -15,6 +15,7 @@ export class RecurringService {
   async listConfirmed(userId: string) {
     const records = await this.prisma.recurringTransaction.findMany({
       where: { userId, isConfirmed: true, isActive: true },
+      include: { responsibilityMembers: { include: { householdMember: { select: { id: true, displayName: true } } } } },
       orderBy: { nextExpected: 'asc' },
     });
 
@@ -33,6 +34,10 @@ export class RecurringService {
       isActive: r.isActive,
       isSubscription: r.isSubscription,
       cancelledAt: r.cancelledAt,
+      responsibility: {
+        scope: r.responsibilityScope,
+        members: (r.responsibilityMembers ?? []).map((item) => item.householdMember),
+      },
       chargeAfterCancellation: !!r.cancelledAt && charges.some((charge) => charge.merchant === r.merchant && charge.date > r.cancelledAt!),
       createdAt: r.createdAt,
     }));

@@ -29,6 +29,28 @@ interface UserSettings {
   scheduledBackupLastRunAt?: string | null;
 }
 
+interface OperationalStatus {
+  limitation: string;
+  readiness: { lastSnapshotAt: string; modelVersion: number } | null;
+  dailyBrief: { briefingDate: string; generatedAt: string } | null;
+  backups: {
+    schedule: string | null;
+    lastScheduledRunAt: string | null;
+    latestBackupAt: string | null;
+    latestBackupIsAutomated: boolean | null;
+  };
+  remoteCopies: Array<{
+    id: string;
+    peerName: string;
+    status: string;
+    syncSchedule: string | null;
+    lastSyncAt: string | null;
+    lastError: string | null;
+    consecutiveFailures: number;
+  }>;
+  worker: { lastReportedAt: string | null };
+}
+
 interface CapabilitySetting {
   id: string;
   name: string;
@@ -173,6 +195,10 @@ export default function SettingsPage() {
   const settingsQuery = useQuery({
     queryKey: ['settings'],
     queryFn: () => apiClient.get<UserSettings>('/settings'),
+  });
+  const operationalStatusQuery = useQuery({
+    queryKey: ['operational-status'],
+    queryFn: () => apiClient.get<OperationalStatus>('/settings/operational-status'),
   });
   const capabilitiesQuery = useQuery({
     queryKey: ['capabilities'],
@@ -585,6 +611,75 @@ export default function SettingsPage() {
         </form>
       )}
 
+      <section className="card max-w-xl space-y-3" aria-labelledby="operational-status-heading">
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-blue/10">
+            <Monitor size={16} className="text-accent-blue" />
+          </div>
+          <div>
+            <h2 id="operational-status-heading" className="card-title mb-0">
+              OPERATIONAL STATUS
+            </h2>
+            <p className="mt-1 text-xs text-content-secondary">
+              Persisted evidence for this household’s scheduled work and copies.
+            </p>
+          </div>
+        </div>
+        {operationalStatusQuery.isLoading && <div className="skeleton h-20 w-full" />}
+        {operationalStatusQuery.isError && (
+          <p className="text-sm text-accent-red">Could not load operational status.</p>
+        )}
+        {operationalStatusQuery.data && (
+          <>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-content-secondary">Readiness snapshot</dt>
+                <dd className="text-content-primary">
+                  {operationalStatusQuery.data.readiness
+                    ? `${new Date(operationalStatusQuery.data.readiness.lastSnapshotAt).toLocaleString()} (model ${operationalStatusQuery.data.readiness.modelVersion})`
+                    : 'No persisted snapshot yet'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-content-secondary">Daily brief</dt>
+                <dd className="text-content-primary">
+                  {operationalStatusQuery.data.dailyBrief
+                    ? `For ${new Date(operationalStatusQuery.data.dailyBrief.briefingDate).toLocaleDateString()}`
+                    : 'No persisted brief yet'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-content-secondary">Latest backup</dt>
+                <dd className="text-content-primary">
+                  {operationalStatusQuery.data.backups.latestBackupAt
+                    ? `${new Date(operationalStatusQuery.data.backups.latestBackupAt).toLocaleString()}${operationalStatusQuery.data.backups.latestBackupIsAutomated ? ' (automatic)' : ' (manual)'}`
+                    : 'No persisted backup yet'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-content-secondary">Remote copies</dt>
+                <dd className="text-content-primary">
+                  {operationalStatusQuery.data.remoteCopies.length === 0
+                    ? 'None configured'
+                    : `${operationalStatusQuery.data.remoteCopies.length} configured; ${operationalStatusQuery.data.remoteCopies.filter((peer) => peer.lastError || peer.consecutiveFailures > 0).length} reporting failures`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-content-secondary">Worker report</dt>
+                <dd className="text-content-primary">
+                  {operationalStatusQuery.data.worker.lastReportedAt
+                    ? new Date(operationalStatusQuery.data.worker.lastReportedAt).toLocaleString()
+                    : 'No report persisted yet'}
+                </dd>
+              </div>
+            </dl>
+            <p className="text-xs text-content-tertiary">
+              {operationalStatusQuery.data.limitation}
+            </p>
+          </>
+        )}
+      </section>
+
       <section className="card max-w-xl space-y-4" aria-labelledby="backup-recovery-heading">
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-green/10">
@@ -697,7 +792,8 @@ export default function SettingsPage() {
             />
             {recoveryImportMutation.isError && (
               <p className="text-xs text-accent-red">
-                The recovery offer could not be imported. Check the receiver URL, offer, and passphrase.
+                The recovery offer could not be imported. Check the receiver URL, offer, and
+                passphrase.
               </p>
             )}
             {recoveryImportMutation.isSuccess && (
@@ -709,7 +805,9 @@ export default function SettingsPage() {
               disabled={recoveryImportMutation.isPending || recoveryImport.passphrase.length < 12}
             >
               <RotateCcw size={14} />
-              {recoveryImportMutation.isPending ? 'Restoring…' : 'Verify and restore recovery archive'}
+              {recoveryImportMutation.isPending
+                ? 'Restoring…'
+                : 'Verify and restore recovery archive'}
             </button>
           </form>
         </details>

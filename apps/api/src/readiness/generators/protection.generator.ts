@@ -540,7 +540,7 @@ export function emergencyFundSignal(totalLiquid: Decimal, burnRate: HouseholdBur
   const type = readiness.gte(75) ? 'positive' : readiness.gte(45) ? 'warning' : 'risk';
   const targetText = monthsCoverage.gte(6)
     ? `A ${MAXIMUM_MONTHS}-month reserve is the maximum readiness benchmark.`
-    : `$${amountNeeded} more reaches the ${targetMonths}-month milestone.`;
+    : `You need $${Number(amountNeeded).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} more to reach the ${targetMonths}-month target.`;
 
   signals.push({
     capabilityId: 'emergency-fund',
@@ -552,6 +552,12 @@ export function emergencyFundSignal(totalLiquid: Decimal, burnRate: HouseholdBur
     financialImpact: new Decimal(amountNeeded).gt(0)
       ? { amount: amountNeeded, label: 'Recorded reserve target gap' }
       : undefined,
+    historicalFacts: {
+      liquidReserves: Number(totalLiquid.toFixed(2)),
+      essentialMonthlyExpenses: Number(monthlyExpenses.toFixed(2)),
+      coverageMonths: Number(monthsCoverage.toFixed(4)),
+      targetMonths,
+    },
   });
 
   return signals;

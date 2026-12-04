@@ -3,6 +3,7 @@
  * Starts BullMQ workers that consume job queues for background processing.
  */
 import { Queue, Worker } from 'bullmq';
+import { PrismaClient } from '@prisma/client';
 
 import { redisConfig } from './config';
 import { QUEUE_NAMES, QUEUE_CONCURRENCY } from './queues';
@@ -15,14 +16,31 @@ import { processDailyBriefs } from './processors/daily-brief.processor';
 
 const workers: Worker[] = [];
 const queues: Queue[] = [];
+const prisma = new PrismaClient();
+let heartbeatInterval: NodeJS.Timeout | undefined;
 const DAILY_BRIEF_CRON = process.env['WARDKEEP_DAILY_BRIEF_CRON']?.trim() || '15 3 * * *';
 
 function log(message: string): void {
   process.stdout.write(`[wardkeep-worker] ${message}\n`);
 }
 
+async function recordHeartbeat(): Promise<void> {
+  await prisma.operationalHeartbeat.upsert({
+    where: { component: 'worker' },
+    create: { component: 'worker' },
+    update: { lastSeenAt: new Date() },
+  });
+}
+
 async function bootstrap(): Promise<void> {
   const connection = redisConfig;
+  await recordHeartbeat();
+  heartbeatInterval = setInterval(() => {
+    void recordHeartbeat().catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : 'unknown error';
+      log(`Could not record worker heartbeat: ${message}`);
+    });
+  }, 60_000);
 
   // AI Categorization worker
   const aiWorker = new Worker(QUEUE_NAMES.AI_CATEGORIZATION, processAICategorization, {
@@ -110,6 +128,8 @@ process.on('SIGTERM', async () => {
     ...workers.map((worker) => worker.close()),
     ...queues.map((queue) => queue.close()),
   ]);
+  if (heartbeatInterval) clearInterval(heartbeatInterval);
+  await prisma.$disconnect();
   process.exit(0);
 });
 
@@ -119,6 +139,8 @@ process.on('SIGINT', async () => {
     ...workers.map((worker) => worker.close()),
     ...queues.map((queue) => queue.close()),
   ]);
+  if (heartbeatInterval) clearInterval(heartbeatInterval);
+  await prisma.$disconnect();
   process.exit(0);
 });
 

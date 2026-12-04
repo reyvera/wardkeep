@@ -11,7 +11,7 @@ export class InsuranceService {
   async list(userId: string) {
     const policies = await this.prisma.insurancePolicy.findMany({
       where: { userId },
-      include: { paymentAccount: { select: { name: true, type: true } } },
+      include: { paymentAccount: { select: { name: true, type: true } }, memberRelationships: { include: { householdMember: { select: { id: true, displayName: true } } } } },
       orderBy: [{ isActive: 'desc' }, { renewalDate: 'asc' }],
     });
     return policies.map((policy) => this.serialize(policy));
@@ -97,6 +97,20 @@ export class InsuranceService {
     });
     if (!policy) throw new NotFoundException('Insurance policy not found');
     await this.prisma.insurancePolicy.delete({ where: { id } });
+  }
+
+  async replaceMemberRelationships(userId: string, policyId: string, relationships: Array<{ householdMemberId: string; role: 'POLICY_HOLDER' | 'INSURED_PERSON' | 'BENEFICIARY' }>) {
+    const policy = await this.prisma.insurancePolicy.findFirst({ where: { id: policyId, userId }, select: { id: true } });
+    if (!policy) throw new NotFoundException('Insurance policy not found');
+    const household = await this.prisma.household.findUnique({ where: { ownerUserId: userId }, select: { id: true } });
+    const memberIds = [...new Set(relationships.map((relationship) => relationship.householdMemberId))];
+    const matched = household ? await this.prisma.householdMember.count({ where: { id: { in: memberIds }, householdId: household.id } }) : 0;
+    if (matched !== memberIds.length) throw new NotFoundException('Household member not found');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.insurancePolicyMember.deleteMany({ where: { insurancePolicyId: policyId } });
+      if (relationships.length) await tx.insurancePolicyMember.createMany({ data: relationships.map((relationship) => ({ insurancePolicyId: policyId, ...relationship })) });
+      return tx.insurancePolicyMember.findMany({ where: { insurancePolicyId: policyId }, select: { householdMemberId: true, role: true } });
+    });
   }
 
   private async assertPaymentAccount(userId: string, accountId: string | null | undefined) {

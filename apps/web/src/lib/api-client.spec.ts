@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient, getApiBase } from './api-client';
-import { offlineQueue } from './offline-queue';
 
 describe('API base URL', () => {
   afterEach(() => {
@@ -26,13 +25,16 @@ describe('API base URL', () => {
     else process.env.INTERNAL_API_URL = original;
   });
 
-  it('never queues a readiness comparison while offline', async () => {
-    vi.stubGlobal('navigator', { onLine: false });
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-    const queueAdd = vi.spyOn(offlineQueue, 'add');
+  it.each(['/auth/login', '/auth/register', '/accounts', '/readiness/scenario'])(
+    'rejects an offline write to %s without persisting its body',
+    async (path) => {
+      const setItem = vi.fn();
+      vi.stubGlobal('localStorage', { setItem });
+      vi.stubGlobal('navigator', { onLine: false });
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
 
-    await expect(apiClient.post('/readiness/scenario', { changes: [] })).rejects.toThrow('offline');
-
-    expect(queueAdd).not.toHaveBeenCalled();
-  });
+      await expect(apiClient.post(path, { password: 'test-only' })).rejects.toThrow('offline');
+      expect(setItem).not.toHaveBeenCalled();
+    },
+  );
 });

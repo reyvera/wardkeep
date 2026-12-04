@@ -34,8 +34,8 @@ export const UpdateTransactionSchema = z.object({
     )
     .optional(),
   type: z
-    .nativeEnum(TransactionType, {
-      errorMap: () => ({ message: 'Invalid transaction type' }),
+    .enum(TransactionType, {
+      error: 'Invalid transaction type',
     })
     .optional(),
   categoryId: z.string().uuid().optional().nullable(),

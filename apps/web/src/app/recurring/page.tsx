@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
+import { HouseholdContextEditor } from '@/components/household-context-editor';
 import { RefreshCw, Check, X, CalendarClock, PauseCircle, CreditCard } from 'lucide-react';
 
 interface Account {
@@ -19,6 +20,7 @@ interface RecurringTransaction {
   nextExpected: string;
   isConfirmed: boolean;
   isSubscription: boolean;
+  responsibility?: { scope: 'HOUSEHOLD' | 'MEMBER' | 'SHARED' | 'UNKNOWN'; members: Array<{ id: string }> } | null;
 }
 interface CashFlowProjection {
   date: string;
@@ -270,6 +272,7 @@ export default function RecurringPage() {
                     {r.frequency} · Next expected {new Date(r.nextExpected).toLocaleDateString()}
                   </p>
                 </div>
+                <div className="w-full"><HouseholdContextEditor endpoint={`/household-record-relationships/recurring/${r.id}`} label="Responsibility" initialScope={r.responsibility?.scope ?? 'UNKNOWN'} initialMemberIds={r.responsibility?.members.map((member) => member.id) ?? []} /></div>
                 <p className="text-sm font-bold tabular-nums text-content-primary">
                   ${formatCurrency(Number(r.expectedAmount))}
                 </p>

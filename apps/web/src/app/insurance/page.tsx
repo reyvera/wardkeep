@@ -4,6 +4,7 @@ import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Pencil, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { PolicyHouseholdContextEditor } from '@/components/policy-household-context-editor';
 
 type PolicyType =
   'AUTO' | 'HOME' | 'RENTERS' | 'HEALTH' | 'LIFE' | 'DISABILITY' | 'UMBRELLA' | 'OTHER';
@@ -24,6 +25,7 @@ interface Policy {
   renewalDate: string | null;
   notes: string | null;
   isActive: boolean;
+  memberRelationships?: Array<{ householdMemberId: string; role: 'POLICY_HOLDER' | 'INSURED_PERSON' | 'BENEFICIARY' }>;
 }
 interface Account {
   id: string;
@@ -166,14 +168,12 @@ export default function InsurancePage() {
   }).length;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-page-title">Insurance policies</h1>
           <p className="mt-1 max-w-2xl text-sm text-content-secondary">
-            Keep policy details and renewal dates in one place. Wardkeep tracks renewal timing; it
-            can compare a recorded amount with a coverage target you set, but does not determine
-            whether either amount is adequate.
+            Policy details, coverage, premiums, and renewal timing in one place.
           </p>
         </div>
         <button
@@ -189,24 +189,24 @@ export default function InsurancePage() {
         </button>
       </div>
       {policies.data && activePolicies.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="card py-4">
-            <p className="card-title">ACTIVE POLICIES</p>
-            <p className="text-2xl font-bold text-content-primary">{activePolicies.length}</p>
+        <section className="finance-summary">
+          <div className="finance-metric">
+            <p className="finance-section-title">Active policies</p>
+            <p className="mt-2 text-2xl font-semibold text-content-primary">{activePolicies.length}</p>
           </div>
-          <div className="card py-4">
-            <p className="card-title">RENEWAL ATTENTION</p>
+          <div className="finance-metric">
+            <p className="finance-section-title">Renewal attention</p>
             <p
-              className={`text-2xl font-bold ${renewalsNeedingAttention > 0 ? 'text-accent-yellow' : 'text-accent-green'}`}
+              className={`mt-2 text-2xl font-semibold ${renewalsNeedingAttention > 0 ? 'status-attention' : 'text-content-primary'}`}
             >
               {renewalsNeedingAttention}
             </p>
             <p className="mt-1 text-xs text-content-tertiary">Due within 30 days or overdue</p>
           </div>
-          <div className="card py-4">
-            <p className="card-title">DETAILS STILL NEEDED</p>
+          <div className="finance-metric">
+            <p className="finance-section-title">Details still needed</p>
             <p
-              className={`text-2xl font-bold ${detailsNeeded > 0 ? 'text-accent-yellow' : 'text-accent-green'}`}
+              className={`mt-2 text-2xl font-semibold ${detailsNeeded > 0 ? 'status-attention' : 'text-content-primary'}`}
             >
               {detailsNeeded}
             </p>
@@ -214,7 +214,7 @@ export default function InsurancePage() {
               Missing renewal, deductible, or limit
             </p>
           </div>
-        </div>
+        </section>
       )}
       {open && (
         <form onSubmit={submit} className="card grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -399,9 +399,9 @@ export default function InsurancePage() {
           </p>
         </div>
       )}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div>
         {policies.data?.map((policy) => (
-          <article key={policy.id} className={`card ${policy.isActive ? '' : 'opacity-70'}`}>
+          <article key={policy.id} className={`border-b border-edge py-4 first:border-t ${policy.isActive ? '' : 'opacity-70'}`}>
             <div className="flex gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-blue/10">
                 <ShieldCheck size={18} className="text-accent-blue" />
@@ -560,6 +560,7 @@ export default function InsurancePage() {
                     </span>
                   )}
                 </div>
+                <PolicyHouseholdContextEditor policyId={policy.id} policyType={policy.type} relationships={policy.memberRelationships ?? []} />
               </div>
             </div>
           </article>

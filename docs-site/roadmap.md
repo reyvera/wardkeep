@@ -7,6 +7,17 @@ permalink: /roadmap/
 
 # Wardkeep Roadmap
 
+> **Release-state update (v2.2.0):** Wardkeep has already delivered much of
+> the former decision-engine and household-record roadmap: Readiness Model 2,
+> explainable observations/scenarios, daily briefs, investments, real estate,
+> vehicles, home maintenance, emergency preparedness, transitions, backup
+> recovery, and capability contracts. The next priority is operational proof,
+> secure self-hosting, and household authorization—not feature breadth. The
+> source-of-truth engineering re-baseline is
+> [`docs/roadmap-v2.md`](https://github.com/reyvera/wardkeep/blob/main/docs/roadmap-v2.md)
+> with the release scorecard in
+> [`docs/release-readiness-v2.md`](https://github.com/reyvera/wardkeep/blob/main/docs/release-readiness-v2.md).
+
 Wardkeep is becoming a private household-readiness command center. Finance is the evidence layer—not the destination. The work is sequenced so the product earns trust before it expands its claims.
 
 ## Product compass
@@ -15,49 +26,25 @@ Every release should make at least one of these questions easier to answer: what
 
 ## Release map
 
-<svg viewBox="0 0 760 245" role="img" aria-labelledby="roadmap-title roadmap-desc" style="width:100%; max-width:760px; height:auto; display:block; margin:1.5rem 0;">
-  <title id="roadmap-title">Wardkeep release roadmap</title>
-  <desc id="roadmap-desc">The finance foundation is complete. The decision engine is in progress. Household capabilities, community, cloud, and enterprise are future phases.</desc>
-  <style>
-    .phase { fill: #1f2937; stroke: #4b5563; stroke-width: 1; }
-    .done { fill: #0f766e; }
-    .active { fill: #b45309; }
-    .future { fill: #374151; }
-    .label { fill: #f3f4f6; font: 600 14px system-ui, sans-serif; }
-    .sub { fill: #d1d5db; font: 12px system-ui, sans-serif; }
-  </style>
-  <rect class="phase" x="0" y="10" width="760" height="34" rx="5" />
-  <rect class="done" x="0" y="10" width="760" height="34" rx="5" />
-  <text class="label" x="16" y="32">Finance foundation</text>
-  <text class="sub" x="620" y="32">Complete</text>
-  <rect class="phase" x="0" y="61" width="760" height="34" rx="5" />
-  <rect class="active" x="0" y="61" width="155" height="34" rx="5" />
-  <text class="label" x="16" y="83">Decision engine</text>
-  <text class="sub" x="598" y="83">In progress</text>
-  <rect class="phase" x="0" y="112" width="760" height="34" rx="5" />
-  <rect class="future" x="0" y="112" width="760" height="34" rx="5" />
-  <text class="label" x="16" y="134">Household capabilities</text>
-  <text class="sub" x="636" y="134">Future</text>
-  <rect class="phase" x="0" y="163" width="760" height="34" rx="5" />
-  <text class="label" x="16" y="185">Community and marketplace</text>
-  <text class="sub" x="636" y="185">Future</text>
-  <rect class="phase" x="0" y="214" width="760" height="34" rx="5" />
-  <text class="label" x="16" y="236">Hosted convenience and enterprise</text>
-  <text class="sub" x="636" y="236">Future</text>
-</svg>
+| Generation | Status  | Outcome                                                                                                             |
+| ---------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| v2.2.x     | Current | Stabilize v2.2.0 with release evidence, recovery, isolation, security, diagnostics and readiness-correctness gates. |
+| v2.3       | Next    | Versioned Linux installer and Wardkeep CLI.                                                                         |
+| v2.4       | Planned | Supportable Windows/macOS self-hosting.                                                                             |
+| v2.5       | Planned | Genuine household data model, authorization and advisor evidence maturity.                                          |
+| v2.6–v2.7  | Planned | Cloud foundation, then a private beta—only after tenancy and operations gates.                                      |
+| v3.0       | Planned | Public managed convenience and a governed capability platform.                                                      |
 
-The amber segment is deliberately not a percentage: the decision-engine work should be measured by trusted launch gates, not an arbitrary completion number.
+## Current release: v2.2.0 readiness and recovery baseline
 
-## Current release: Decision Engine
-
-| Workstream             | Status      | Launch outcome                                                                                                                                                                                                                                                                                                |
-| :--------------------- | :---------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Readiness foundation   | In progress | Deterministic scores, explicit overall and pillar assessments, coverage indicators, finance signals, signal snapshots, and readiness dashboard                                                                                                                                                                |
-| Trust and coverage     | In progress | Explicit known/partial/not-evaluated states, factor-level provenance and evidence states, truthful manual-versus-synchronized freshness summaries, hardened burn-rate calculations, and actual-spend budget pacing are live; source-specific freshness rules remain                                           |
-| Composite Protection   | Partial     | Insurance records, renewal attention, deductible-to-reserve checks, bundled-payment context, estate-planning reminders, and income-source planning records are live. Adequacy, true income interruption, estate adequacy, obligations, dependents, and secondary backstops remain.                            |
-| Command center         | Partial     | Pillar explanations, a visit-aware change feed, capability-specific next-action links, durable recommendation actions, action history, a recorded-event Coming Up view, a 30/90/365-day household Timeline, and qualified pillar-only previews are in place; financial and overall impact previews remain     |
-| Scenarios and planning | Partial     | A Dashboard comparison can vary or remove one already-evaluated readiness factor, recompute the direct pillars and derived Peace, and show the before/after evidence boundaries. It is temporary, deterministic, and deliberately not a prediction, plan, recommendation, or record change.                   |
-| Household transition   | Partial     | A privacy-first survivor walkthrough, same-household Wardkeep-only lead transition, owner-approved immutable handoff summary, trusted-access consent, revocation, lockout, and audit trail are live. They organize recorded information without determining legal authority or automatically granting access. |
+| Workstream               | Status      | Boundary                                                                                                                                                 |
+| ------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Readiness Model 2        | Implemented | Deterministic direct pillars and derived Peace are live; coverage calibration remains release-critical.                                                  |
+| Household-domain records | Substantial | Vehicles, home, emergency preparedness, obligations, transitions, investments and real estate have landed; not every record is an executable capability. |
+| Advisor / brief          | Substantial | Deterministic insights, daily briefs and source-linked local memory exist; AI is not an authority.                                                       |
+| Backup and migration     | Substantial | Encrypted backup/restore, remote opaque copies, recovery drill and forward migrations exist; repeatable cross-version proof remains required.            |
+| Household authorization  | Foundation  | Membership, trusted access and audit records exist, but the data model is still principally user-scoped rather than shared-household scoped.             |
+| Capability SDK           | Foundation  | Contracts and manifest validation exist; package installation, sandboxing, permissions and lifecycle do not.                                             |
 
 ## Launch gates
 

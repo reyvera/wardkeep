@@ -51,6 +51,7 @@ export class DebtService {
             linkedBankAccounts: { select: { id: true } },
           },
         },
+        responsibilityMembers: { include: { householdMember: { select: { id: true, displayName: true } } } },
       },
       orderBy: { priority: 'asc' },
     });
@@ -68,6 +69,7 @@ export class DebtService {
         minimumPayment: profile.minimumPayment.toString(),
         assetValue: profile.assetValue?.toString() ?? null,
         priority: profile.priority,
+        responsibility: { scope: profile.responsibilityScope, members: profile.responsibilityMembers.map((relationship) => relationship.householdMember) },
         currentBalance,
         createdAt: profile.createdAt,
         updatedAt: profile.updatedAt,

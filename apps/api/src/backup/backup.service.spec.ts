@@ -42,6 +42,40 @@ describe('BackupService local storage', () => {
     delete process.env['WARDKEEP_BACKUP_DIR'];
   });
 
+  async function writeRestorePayload(payload: Record<string, unknown>, id: string) {
+    const directory = await mkdtemp(join(tmpdir(), 'wardkeep-backup-'));
+    directories.push(directory);
+    process.env['WARDKEEP_BACKUP_DIR'] = directory;
+    const writer = internals(createService({}));
+    const encrypted = writer.encrypt(Buffer.from(JSON.stringify(payload)), 'residence passphrase');
+    await writer.writeBackup(id, Buffer.concat([encrypted.salt, encrypted.iv, encrypted.authTag, encrypted.encrypted]));
+  }
+
+  function restorePrisma(id: string, memberIds: string[] = []) {
+    const residenceCreate = vi.fn().mockResolvedValue({});
+    const residenceMemberCreateMany = vi.fn().mockResolvedValue({ count: 0 });
+    const homeAssetUpdate = vi.fn().mockResolvedValue({});
+    let memberIndex = 0;
+    const defaults = { deleteMany: vi.fn().mockResolvedValue({ count: 0 }), createMany: vi.fn().mockResolvedValue({ count: 0 }), create: vi.fn().mockResolvedValue({}), update: vi.fn().mockResolvedValue({}), upsert: vi.fn().mockResolvedValue({ id: 'household-target' }), findFirst: vi.fn().mockResolvedValue(null) };
+    const tx = new Proxy({
+      residence: { ...defaults, create: residenceCreate },
+      residenceMember: { ...defaults, createMany: residenceMemberCreateMany },
+      homeAsset: { ...defaults, update: homeAssetUpdate },
+      household: { ...defaults, upsert: vi.fn().mockResolvedValue({ id: 'household-target' }) },
+      householdMember: { ...defaults, create: vi.fn().mockImplementation(async () => ({ id: memberIds[memberIndex++] ?? `member-target-${memberIndex}` })) },
+    } as Record<string, unknown>, { get: (target, property) => target[property as string] ?? defaults });
+    return {
+      prisma: {
+        backup: { findFirst: vi.fn().mockResolvedValue({ id, userId: 'household-1', isAutomated: false }) },
+        $transaction: async (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx),
+      },
+      residenceCreate,
+      residenceMemberCreateMany,
+      homeAssetUpdate,
+      tx,
+    };
+  }
+
   it('persists an encrypted payload for a new service instance', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'wardkeep-backup-'));
     directories.push(directory);
@@ -74,9 +108,53 @@ describe('BackupService local storage', () => {
     const insurancePolicies = [{ id: 'policy-1', userId, provider: 'Wardkeep Mutual' }];
     const investmentHoldings = [{ id: 'holding-1', accountId: 'account-1', symbol: 'WK' }];
     const readinessSnapshots = [{ id: 'snapshot-1', userId, overall: 72 }];
-    const advisorMemories = [{ id: 'memory-1', userId, kind: 'USER_PREFERENCE', summary: 'Monthly review' }];
-    const dailyBriefs = [{ id: 'brief-1', userId, briefingDate: new Date('2026-09-07'), content: { greeting: 'Good morning' } }];
+    const advisorMemories = [
+      { id: 'memory-1', userId, kind: 'USER_PREFERENCE', summary: 'Monthly review' },
+    ];
+    const dailyBriefs = [
+      {
+        id: 'brief-1',
+        userId,
+        briefingDate: new Date('2026-09-07'),
+        content: { greeting: 'Good morning' },
+      },
+    ];
     const capabilitySettings = [{ id: 'capability-1', userId, capabilityId: 'insurance' }];
+    const household = {
+      displayName: 'The Morgan Household',
+      householdMembers: [
+        {
+          id: 'member-source-alex',
+          displayName: 'Alex Morgan',
+          role: 'ADULT',
+          contributesIncome: true,
+          isFinanciallyResponsible: true,
+          isActive: true,
+          linkedUserId: userId,
+        },
+        {
+          id: 'member-source-jamie',
+          displayName: 'Jamie Morgan',
+          role: 'ADULT',
+          contributesIncome: false,
+          isFinanciallyResponsible: true,
+          isActive: true,
+          linkedUserId: null,
+        },
+      ],
+    };
+    const vehicles = [
+      {
+        id: 'vehicle-source-crv',
+        userId,
+        make: 'Honda',
+        model: 'CR-V',
+        householdOwnershipScope: 'SHARED',
+        debtProfileId: 'debt-source-1',
+        insurancePolicyId: 'policy-1',
+      },
+    ];
+    const debtProfiles = [{ id: 'debt-source-1', userId }];
     const collections: Record<string, unknown[]> = {
       insurancePolicy: insurancePolicies,
       investmentHolding: investmentHoldings,
@@ -84,6 +162,8 @@ describe('BackupService local storage', () => {
       advisorMemory: advisorMemories,
       dailyBrief: dailyBriefs,
       capabilitySetting: capabilitySettings,
+      vehicle: vehicles,
+      debtProfile: debtProfiles,
     };
     const prisma = new Proxy(
       {
@@ -98,6 +178,13 @@ describe('BackupService local storage', () => {
           deleteMany: vi.fn(),
         },
         userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
+        household: { findUnique: vi.fn().mockResolvedValue(household) },
+        vehicleMember: {
+          findMany: vi.fn().mockResolvedValue([
+            { vehicleId: 'vehicle-source-crv', householdMemberId: 'member-source-alex' },
+            { vehicleId: 'vehicle-source-crv', householdMemberId: 'member-source-jamie' },
+          ]),
+        },
       } as Record<string, unknown>,
       {
         get(target, property) {
@@ -127,6 +214,38 @@ describe('BackupService local storage', () => {
       { ...dailyBriefs[0], briefingDate: '2026-09-07T00:00:00.000Z' },
     ]);
     expect(payload.capabilitySettings).toEqual(capabilitySettings);
+    expect(payload.household).toEqual({
+      displayName: 'The Morgan Household',
+      members: [
+        {
+          backupRef: 'household-member-1',
+          displayName: 'Alex Morgan',
+          role: 'ADULT',
+          contributesIncome: true,
+          isFinanciallyResponsible: true,
+          isActive: true,
+          linkedToOwner: true,
+        },
+        {
+          backupRef: 'household-member-2',
+          displayName: 'Jamie Morgan',
+          role: 'ADULT',
+          contributesIncome: false,
+          isFinanciallyResponsible: true,
+          isActive: true,
+          linkedToOwner: false,
+        },
+      ],
+    });
+    expect(payload.vehicleRelationships).toEqual([
+      {
+        vehicleRef: 'vehicle-1',
+        householdOwnershipScope: 'SHARED',
+        memberRefs: ['household-member-1', 'household-member-2'],
+        debtProfileRef: 'debt-1',
+        insurancePolicyRef: 'insurance-policy-1',
+      },
+    ]);
   });
 
   it('loads a persisted file during restore after a service restart', async () => {
@@ -153,8 +272,9 @@ describe('BackupService local storage', () => {
   });
 
   it('rejects another household’s backup before it reads or restores data', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
     const prisma = {
-      backup: { findFirst: vi.fn().mockResolvedValue(null) },
+      backup: { findFirst },
       $transaction: vi.fn(),
     };
 
@@ -166,7 +286,23 @@ describe('BackupService local storage', () => {
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
 
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { id: '99999999-9999-4999-8999-999999999999', userId: 'household-1' },
+    });
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('does not expose another household’s archive for a remote copy', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
+    const service = createService({ backup: { findFirst } });
+
+    await expect(
+      service.encryptedArchiveForRemote('household-1', '99999999-9999-4999-8999-999999999999'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { id: '99999999-9999-4999-8999-999999999999', userId: 'household-1' },
+    });
   });
 
   it('restores an automatic backup of saved future cash-flow events without a passphrase', async () => {
@@ -350,5 +486,120 @@ describe('BackupService local storage', () => {
     expect(createScheduledBackup).toHaveBeenCalledTimes(2);
     expect(createScheduledBackup).toHaveBeenCalledWith('daily');
     expect(createScheduledBackup).toHaveBeenCalledWith('monthly');
+  });
+
+  it('serializes Residence scalars and portable member/profile/policy/asset references', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'wardkeep-backup-'));
+    directories.push(directory);
+    process.env['WARDKEEP_BACKUP_DIR'] = directory;
+    const userId = 'household-1';
+    const backupId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const residence = { id: 'res-source', userId, label: 'Primary Home', type: 'HOUSE', tenure: 'OWNED', isPrimaryResidence: true, isActive: true, householdOwnershipScope: 'SHARED', realEstateProfileId: 'profile-source', insurancePolicyId: 'policy-source' };
+    const homeAssets = [{ id: 'asset-source-1', userId, residenceId: residence.id, name: 'Furnace', replacementCost: '6000' }, { id: 'asset-source-2', userId, residenceId: residence.id, name: 'Roof', replacementCost: '12000' }];
+    const collections: Record<string, unknown[]> = { residence: [residence], residenceMember: [{ residenceId: residence.id, householdMemberId: 'member-source-1' }, { residenceId: residence.id, householdMemberId: 'member-source-2' }], realEstateProfile: [{ id: 'profile-source', accountId: 'account-source', recordedValue: '425000' }], insurancePolicy: [{ id: 'policy-source', userId, type: 'HOME', provider: 'Wardkeep Mutual' }], homeAsset: homeAssets };
+    const prisma = new Proxy({
+      backup: { create: vi.fn().mockResolvedValue({ id: backupId, filename: 'backup.enc', size: BigInt(1), createdAt: new Date() }), findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
+      userSettings: { findUnique: vi.fn().mockResolvedValue(null) },
+      household: { findUnique: vi.fn().mockResolvedValue({ displayName: 'Home', householdMembers: [{ id: 'member-source-1', displayName: 'A1' }, { id: 'member-source-2', displayName: 'A2' }] }) },
+      vehicleMember: { findMany: vi.fn().mockResolvedValue([]) },
+    } as Record<string, unknown>, { get: (target, property) => property in target ? target[property as string] : { findMany: vi.fn().mockResolvedValue(collections[property as string] ?? []) } });
+
+    await createService(prisma).createBackup(userId, 'residence passphrase');
+    const packed = await readFile(join(directory, `${backupId}.enc`));
+    const payload = JSON.parse(internals(createService({})).decrypt(packed.subarray(64), 'residence passphrase', packed.subarray(32, 48), packed.subarray(0, 32), packed.subarray(48, 64)).toString('utf-8'));
+
+    expect(payload.residences).toEqual([expect.objectContaining({ id: 'res-source', label: 'Primary Home', type: 'HOUSE', tenure: 'OWNED', isPrimaryResidence: true, isActive: true })]);
+    expect(payload.residences[0]).not.toHaveProperty('realEstateProfileId');
+    expect(payload.residences[0]).not.toHaveProperty('insurancePolicyId');
+    expect(payload.residenceRelationships).toEqual([{ residenceRef: 'residence-1', householdOwnershipScope: 'SHARED', memberRefs: ['household-member-1', 'household-member-2'], realEstateProfileRef: 'real-estate-1', insurancePolicyRef: 'insurance-policy-1', homeAssetRefs: ['home-asset-1', 'home-asset-2'] }]);
+    expect(payload.homeAssets).toEqual(homeAssets.map(({ residenceId: _residenceId, ...asset }) => asset));
+    expect(payload.residenceRelationships[0]).not.toHaveProperty('recordedValue');
+    expect(payload.residenceRelationships[0]).not.toHaveProperty('provider');
+
+    const target = restorePrisma(backupId, ['member-target-a1', 'member-target-a2']);
+    await createService(target.prisma).restoreBackup(userId, backupId, 'residence passphrase');
+
+    expect(target.residenceCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ id: residence.id, label: 'Primary Home', type: 'HOUSE', tenure: 'OWNED', isPrimaryResidence: true, isActive: true, householdOwnershipScope: 'SHARED', realEstateProfileId: 'profile-source', insurancePolicyId: 'policy-source' }) });
+    expect(target.residenceMemberCreateMany).toHaveBeenCalledWith({ data: [{ residenceId: residence.id, householdMemberId: 'member-target-a1' }, { residenceId: residence.id, householdMemberId: 'member-target-a2' }], skipDuplicates: true });
+    expect(target.homeAssetUpdate).toHaveBeenCalledWith({ where: { id: 'asset-source-1' }, data: { residenceId: residence.id } });
+    expect(target.homeAssetUpdate).toHaveBeenCalledWith({ where: { id: 'asset-source-2' }, data: { residenceId: residence.id } });
+  });
+
+  it('round-trips UNKNOWN and HOUSEHOLD residences without member rows', async () => {
+    const id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const residences = [
+      { id: 'res-unknown', userId: 'household-1', label: 'Unknown', type: 'HOUSE', tenure: 'OWNED', isPrimaryResidence: true, isActive: true },
+      { id: 'res-household', userId: 'household-1', label: 'Household', type: 'CONDO', tenure: 'RENTED', isPrimaryResidence: false, isActive: false },
+    ];
+    await writeRestorePayload({ residences, residenceRelationships: [{ residenceRef: 'residence-1', householdOwnershipScope: 'UNKNOWN', memberRefs: [], realEstateProfileRef: null, insurancePolicyRef: null, homeAssetRefs: [] }, { residenceRef: 'residence-2', householdOwnershipScope: 'HOUSEHOLD', memberRefs: [], realEstateProfileRef: null, insurancePolicyRef: null, homeAssetRefs: [] }] }, id);
+    const target = restorePrisma(id);
+
+    await createService(target.prisma).restoreBackup('household-1', id, 'residence passphrase');
+
+    expect(target.residenceCreate).toHaveBeenNthCalledWith(1, { data: expect.objectContaining({ ...residences[0], householdOwnershipScope: 'UNKNOWN', realEstateProfileId: null, insurancePolicyId: null }) });
+    expect(target.residenceCreate).toHaveBeenNthCalledWith(2, { data: expect.objectContaining({ ...residences[1], householdOwnershipScope: 'HOUSEHOLD', realEstateProfileId: null, insurancePolicyId: null }) });
+    expect(target.residenceMemberCreateMany).not.toHaveBeenCalled();
+  });
+
+  it('remaps MEMBER and SHARED ownership through restored household-member IDs', async () => {
+    const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const residences = [{ id: 'res-member', userId: 'household-1', label: 'Member', type: 'HOUSE', tenure: 'OWNED' }, { id: 'res-shared', userId: 'household-1', label: 'Shared', type: 'CONDO', tenure: 'RENTED' }];
+    await writeRestorePayload({ household: { displayName: 'Home', members: [{ backupRef: 'household-member-1', displayName: 'A1' }, { backupRef: 'household-member-2', displayName: 'A2' }] }, residences, residenceRelationships: [{ residenceRef: 'residence-1', householdOwnershipScope: 'MEMBER', memberRefs: ['household-member-1'] }, { residenceRef: 'residence-2', householdOwnershipScope: 'SHARED', memberRefs: ['household-member-1', 'household-member-2'] }] }, id);
+    const target = restorePrisma(id, ['member-target-a1', 'member-target-a2']);
+
+    await createService(target.prisma).restoreBackup('household-1', id, 'residence passphrase');
+
+    expect(target.residenceCreate).toHaveBeenNthCalledWith(1, { data: expect.objectContaining({ householdOwnershipScope: 'MEMBER' }) });
+    expect(target.residenceMemberCreateMany).toHaveBeenNthCalledWith(1, { data: [{ residenceId: 'res-member', householdMemberId: 'member-target-a1' }], skipDuplicates: true });
+    expect(target.residenceCreate).toHaveBeenNthCalledWith(2, { data: expect.objectContaining({ householdOwnershipScope: 'SHARED' }) });
+    expect(target.residenceMemberCreateMany).toHaveBeenNthCalledWith(2, { data: [{ residenceId: 'res-shared', householdMemberId: 'member-target-a1' }, { residenceId: 'res-shared', householdMemberId: 'member-target-a2' }], skipDuplicates: true });
+  });
+
+  it('restores profile, policy, and assets through relationship refs while preserving asset facts and tasks', async () => {
+    const id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const profile = { id: 'profile-restored', accountId: 'account-1', recordedValue: '425000' };
+    const policy = { id: 'policy-restored', userId: 'household-1', type: 'HOME', provider: 'Wardkeep Mutual' };
+    const asset = { id: 'asset-restored', userId: 'household-1', name: 'Heat Pump', replacementCost: '9200' };
+    const task = { id: 'task-restored', userId: 'household-1', homeAssetId: asset.id, name: 'Annual service', dueDate: '2027-03-10' };
+    await writeRestorePayload({ residences: [{ id: 'res-restored', userId: 'household-1', label: 'Linked', type: 'HOUSE', tenure: 'OWNED' }], realEstateProfiles: [profile], insurancePolicies: [policy], homeAssets: [asset], homeMaintenanceTasks: [task], residenceRelationships: [{ residenceRef: 'residence-1', householdOwnershipScope: 'UNKNOWN', memberRefs: [], realEstateProfileRef: 'real-estate-1', insurancePolicyRef: 'insurance-policy-1', homeAssetRefs: ['home-asset-1'] }] }, id);
+    const target = restorePrisma(id);
+
+    await createService(target.prisma).restoreBackup('household-1', id, 'residence passphrase');
+
+    expect(target.residenceCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ realEstateProfileId: profile.id, insurancePolicyId: policy.id }) });
+    expect(target.tx.homeAsset.createMany).toHaveBeenCalledWith({ data: [asset] });
+    expect(target.tx.homeMaintenanceTask.createMany).toHaveBeenCalledWith({ data: [task] });
+    expect(target.homeAssetUpdate).toHaveBeenCalledWith({ where: { id: asset.id }, data: { residenceId: 'res-restored' } });
+  });
+
+  it('safely degrades unresolved MEMBER/SHARED and optional relationship refs without dropping residences', async () => {
+    const id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    await writeRestorePayload({ household: { displayName: 'Home', members: [{ backupRef: 'household-member-1', displayName: 'A1' }] }, residences: [{ id: 'res-member', userId: 'household-1', label: 'Missing Member', type: 'HOUSE', tenure: 'OWNED' }, { id: 'res-shared', userId: 'household-1', label: 'Partial Shared', type: 'CONDO', tenure: 'RENTED' }], residenceRelationships: [{ residenceRef: 'residence-1', householdOwnershipScope: 'MEMBER', memberRefs: ['missing-member'], realEstateProfileRef: 'missing-profile', insurancePolicyRef: 'missing-policy', homeAssetRefs: ['missing-asset'] }, { residenceRef: 'residence-2', householdOwnershipScope: 'SHARED', memberRefs: ['household-member-1', 'missing-member'], realEstateProfileRef: null, insurancePolicyRef: null, homeAssetRefs: [] }] }, id);
+    const target = restorePrisma(id, ['member-target-a1']);
+
+    await createService(target.prisma).restoreBackup('household-1', id, 'residence passphrase');
+
+    expect(target.residenceCreate).toHaveBeenNthCalledWith(1, { data: expect.objectContaining({ label: 'Missing Member', householdOwnershipScope: 'UNKNOWN', realEstateProfileId: null, insurancePolicyId: null }) });
+    expect(target.residenceCreate).toHaveBeenNthCalledWith(2, { data: expect.objectContaining({ label: 'Partial Shared', householdOwnershipScope: 'UNKNOWN' }) });
+    expect(target.residenceMemberCreateMany).not.toHaveBeenCalled();
+    expect(target.homeAssetUpdate).not.toHaveBeenCalled();
+  });
+
+  it('accepts a legacy backup without Residence payload and does not infer residences', async () => {
+    const id = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    const legacy = { accounts: [{ id: 'account-1', userId: 'household-1', name: 'Home Account' }], realEstateProfiles: [{ id: 'profile-1', accountId: 'account-1', recordedValue: '425000' }], debtProfiles: [{ id: 'debt-1', userId: 'household-1' }], insurancePolicies: [{ id: 'policy-1', userId: 'household-1', type: 'HOME', provider: 'Wardkeep Mutual' }], homeAssets: [{ id: 'asset-1', userId: 'household-1', name: 'Furnace' }], homeMaintenanceTasks: [{ id: 'task-1', userId: 'household-1', homeAssetId: 'asset-1', name: 'Service' }], plannedExpenses: [{ id: 'expense-1', userId: 'household-1', name: 'Repair reserve' }], household: { displayName: 'Home', members: [{ backupRef: 'household-member-1', displayName: 'A1' }] } };
+    await writeRestorePayload(legacy, id);
+    const target = restorePrisma(id, ['member-target-a1']);
+
+    await expect(createService(target.prisma).restoreBackup('household-1', id, 'residence passphrase')).resolves.toEqual({ message: 'Backup restored successfully' });
+
+    expect(target.residenceCreate).not.toHaveBeenCalled();
+    expect(target.tx.account.createMany).toHaveBeenCalledWith({ data: legacy.accounts });
+    expect(target.tx.realEstateProfile.createMany).toHaveBeenCalledWith({ data: legacy.realEstateProfiles });
+    expect(target.tx.debtProfile.createMany).toHaveBeenCalledWith({ data: legacy.debtProfiles });
+    expect(target.tx.insurancePolicy.createMany).toHaveBeenCalledWith({ data: legacy.insurancePolicies });
+    expect(target.tx.homeAsset.createMany).toHaveBeenCalledWith({ data: legacy.homeAssets });
+    expect(target.tx.homeMaintenanceTask.createMany).toHaveBeenCalledWith({ data: legacy.homeMaintenanceTasks });
+    expect(target.tx.plannedExpense.createMany).toHaveBeenCalledWith({ data: legacy.plannedExpenses });
   });
 });
