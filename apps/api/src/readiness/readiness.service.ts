@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type ReadinessCheckSnapshot, type ReadinessPillarEnum } from '@prisma/client';
 import { Decimal } from 'decimal.js';
 import {
   canonicalEvidenceHash,
@@ -147,6 +147,10 @@ function asLegacyPillars(pillars: ActivePillarScores): PillarScores {
   return { ...pillars, preparation: 0 };
 }
 
+type HistoryRow = Pick<ReadinessCheckSnapshot,
+  'checkId' | 'checkVersion' | 'status' | 'pillar' | 'evidence' | 'evidenceHash' | 'missingInputs' | 'evaluatedAt'
+> & Partial<Pick<ReadinessCheckSnapshot, 'actionTarget'>>;
+
 @Injectable()
 export class ReadinessService {
   constructor(
@@ -173,7 +177,7 @@ export class ReadinessService {
   async getPillarHistoryChanges(userId: string, pillar: string, limit = 20) {
     const snapshots = await this.prisma.readinessSnapshot.findMany({
       where: { userId, modelVersion: READINESS_MODEL_VERSION }, orderBy: { recordedAt: 'desc' }, take: Math.min(Math.max(limit, 2), 100),
-      select: { id: true, recordedAt: true, protection: true, provision: true, prosperity: true, peace: true, checkSnapshots: { where: { pillar: pillar.toUpperCase() as any }, select: { checkId: true, checkVersion: true, pillar: true, status: true, evidence: true, evidenceHash: true, missingInputs: true, evaluatedAt: true } } },
+      select: { id: true, recordedAt: true, protection: true, provision: true, prosperity: true, peace: true, checkSnapshots: { where: { pillar: pillar.toUpperCase() as ReadinessPillarEnum }, select: { checkId: true, checkVersion: true, pillar: true, status: true, evidence: true, evidenceHash: true, missingInputs: true, evaluatedAt: true } } },
     });
     return snapshots.map((snapshot, index) => {
       const previous = snapshots[index + 1];
@@ -198,7 +202,7 @@ export class ReadinessService {
     return { detailedHistoryAvailable: true, previousRecordedAt: previous.recordedAt, changes, pillars };
   }
 
-  private historyEntry(current: any, previous?: any) {
+  private historyEntry(current: HistoryRow, previous?: HistoryRow) {
     const classification = compareCheckSnapshots(previous ? { ...previous, scoreEffect: null } : null, { ...current, scoreEffect: null });
     return {
       checkId: current.checkId,

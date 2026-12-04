@@ -166,9 +166,7 @@ export class AdvisorService {
   async getMorningBrief(userId: string, now = new Date()): Promise<MorningBrief> {
     const readiness = await this.readiness.getReadiness(userId);
     await this.recommendations.synchronize(userId, readiness.signals);
-    const whatChanged = typeof (this.readiness as any).getLatestHistoricalChanges === 'function'
-      ? await (this.readiness as any).getLatestHistoricalChanges(userId)
-      : undefined;
+    const whatChanged = await this.readiness.getLatestHistoricalChanges?.(userId);
     const [recommendations, upcoming, budgetObservations, unusualChargeObservations, spendingShiftObservations, categorizationObservations, annualContext, seasonalContext] = await Promise.all([
       this.recommendations.list(userId),
       this.timeline.listUpcoming(userId, 7),

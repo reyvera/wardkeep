@@ -3,13 +3,18 @@ import { createHash } from 'crypto';
 export type CheckHistoryState = { checkId: string; checkVersion: number; status: string; scoreEffect: number | null; evidenceHash: string; missingInputs: string[] };
 export type CheckChangeKind = 'UNCHANGED' | 'VERSION_CHANGED' | 'BECAME_KNOWN' | 'BECAME_UNKNOWN' | 'RESOLVED' | 'NEW_ISSUE' | 'IMPROVED' | 'WORSENED' | 'EVIDENCE_CHANGED';
 export function canonicalEvidenceHash(value: unknown) { return createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex'); }
-function canonical(value: any): any { if (Array.isArray(value)) return value.map(canonical).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))); if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])); return value; }
+function canonical(value: unknown): unknown { if (Array.isArray(value)) return value.map(canonical).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))); if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, entry]) => [key, canonical(entry)])); return value; }
 export function compareCheckSnapshots(previous: CheckHistoryState | null, current: CheckHistoryState): CheckChangeKind { if (!previous) return 'EVIDENCE_CHANGED'; if (previous.checkVersion !== current.checkVersion) return 'VERSION_CHANGED'; if (previous.status === current.status && previous.scoreEffect === current.scoreEffect && previous.evidenceHash === current.evidenceHash && JSON.stringify(previous.missingInputs) === JSON.stringify(current.missingInputs)) return 'UNCHANGED'; if (previous.status === 'UNKNOWN' && current.status !== 'UNKNOWN') return 'BECAME_KNOWN'; if (previous.status !== 'UNKNOWN' && current.status === 'UNKNOWN') return 'BECAME_UNKNOWN'; if (previous.status === 'HEALTHY' && ['ATTENTION', 'WARNING', 'CRITICAL'].includes(current.status)) return 'NEW_ISSUE'; if (['ATTENTION', 'WARNING', 'CRITICAL'].includes(previous.status) && current.status === 'HEALTHY') return 'RESOLVED'; return 'EVIDENCE_CHANGED'; }
 
-export function explainCheckChange(checkId: string, previousEvidence: any, currentEvidence: any, kind: CheckChangeKind) {
+function objectFields(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown> : {};
+}
+
+export function explainCheckChange(checkId: string, previousEvidence: unknown, currentEvidence: unknown, kind: CheckChangeKind) {
   if (kind === 'VERSION_CHANGED') return 'Wardkeep updated how this area is evaluated.';
-  const previousFacts = previousEvidence?.facts;
-  const currentFacts = currentEvidence?.facts;
+  const previousFacts = objectFields(objectFields(previousEvidence).facts);
+  const currentFacts = objectFields(objectFields(currentEvidence).facts);
   if (checkId === 'WK-HOME-001' && currentFacts?.residenceLabel) {
     if (kind === 'BECAME_KNOWN') return `Wardkeep can now evaluate insurance for ${currentFacts.residenceLabel}.`;
     if (kind === 'BECAME_UNKNOWN') return `Insurance relationship information for ${currentFacts.residenceLabel} is no longer recorded.`;
@@ -19,19 +24,22 @@ export function explainCheckChange(checkId: string, previousEvidence: any, curre
     if (kind === 'BECAME_KNOWN') return `Wardkeep can now determine how property tax for ${currentFacts.residenceLabel} is handled.`;
   }
   if (checkId === 'WK-HOME-003' && currentFacts?.residenceLabel) {
-    const task = currentFacts.nextTask;
+    const task = objectFields(currentFacts.nextTask);
     if (kind === 'RESOLVED') return `Recorded maintenance for ${currentFacts.residenceLabel} is no longer due.`;
-    if (currentFacts.overdueTaskCount > 0) return `${currentFacts.residenceLabel} now has ${currentFacts.overdueTaskCount} overdue maintenance task${currentFacts.overdueTaskCount === 1 ? '' : 's'}.`;
+    if (typeof currentFacts.overdueTaskCount === 'number' && currentFacts.overdueTaskCount > 0) return `${currentFacts.residenceLabel} now has ${currentFacts.overdueTaskCount} overdue maintenance task${currentFacts.overdueTaskCount === 1 ? '' : 's'}.`;
     if (task?.taskName && task?.status === 'APPROACHING') return `${task.taskName} for ${currentFacts.residenceLabel} is approaching its due date.`;
   }
-  if (checkId === 'WK-VEH-002' && kind === 'BECAME_KNOWN' && currentFacts?.vehicles?.[0]?.vehicleLabel) return `Wardkeep can now evaluate insurance coverage for the ${currentFacts.vehicles[0].vehicleLabel}.`;
+  if (checkId === 'WK-VEH-002' && kind === 'BECAME_KNOWN' && Array.isArray(currentFacts.vehicles)) {
+    const vehicle = objectFields(currentFacts.vehicles[0]);
+    if (vehicle.vehicleLabel) return `Wardkeep can now evaluate insurance coverage for the ${vehicle.vehicleLabel}.`;
+  }
   if (kind === 'BECAME_KNOWN') {
-    const recorded = currentFacts?.disabilityCoverage?.find((item: any) => item.relationship === 'RECORDED');
+    const recorded = Array.isArray(currentFacts.disabilityCoverage) && currentFacts.disabilityCoverage.map(objectFields).find((item) => item.relationship === 'RECORDED');
     return recorded ? `Wardkeep can now evaluate disability coverage for ${recorded.displayName}.` : 'Wardkeep can now evaluate this area.';
   }
   if (checkId === 'WK-VEH-001' && currentFacts?.vehicleLabel) {
     if (typeof currentFacts.daysUntilExpiration === 'number' && currentFacts.daysUntilExpiration < 0) return `Registration for the ${currentFacts.vehicleLabel} is now overdue.`;
-    if (typeof currentFacts.daysUntilExpiration === 'number' && currentFacts.daysUntilExpiration <= 30 && (previousFacts?.daysUntilExpiration ?? 31) > 30) return `Registration for the ${currentFacts.vehicleLabel} entered its renewal window.`;
+    if (typeof currentFacts.daysUntilExpiration === 'number' && currentFacts.daysUntilExpiration <= 30 && (typeof previousFacts.daysUntilExpiration !== 'number' || previousFacts.daysUntilExpiration > 30)) return `Registration for the ${currentFacts.vehicleLabel} entered its renewal window.`;
   }
   if (checkId === 'WK-PEACE-007' && currentFacts?.vehicleLabel && currentFacts?.maintenanceType) {
     if (currentFacts.status === 'OVERDUE') return `The ${currentFacts.vehicleLabel} ${currentFacts.maintenanceType} is now overdue.`;

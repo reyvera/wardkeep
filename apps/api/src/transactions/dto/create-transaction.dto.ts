@@ -28,8 +28,8 @@ export const CreateTransactionSchema = z.object({
       },
       `Amount must be between ${MIN_AMOUNT} and ${MAX_AMOUNT}`,
     ),
-  type: z.nativeEnum(TransactionType, {
-    errorMap: () => ({ message: 'Invalid transaction type' }),
+  type: z.enum(TransactionType, {
+    error: 'Invalid transaction type',
   }),
   categoryId: z.string().uuid().optional().nullable(),
   merchant: z.string().min(1).max(MERCHANT_MAX_LENGTH).optional().nullable(),

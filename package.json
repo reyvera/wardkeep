@@ -51,9 +51,15 @@
   },
   "pnpm": {
     "overrides": {
-      "multer": "2.3.0",
+      "multer": "2.5.0",
       "postcss": "8.5.28",
-      "socket.io-parser": "4.2.7"
+      "socket.io-parser": "4.2.7",
+      "engine.io@6": "^6.6.12",
+      "source-map-js@1": "^1.2.2",
+      "proxy-addr@2": "^2.0.8",
+      "qs@6": "^6.16.1",
+      "ws@8": "^8.23.0",
+      "body-parser@1": "^1.20.9"
     }
   }
 }

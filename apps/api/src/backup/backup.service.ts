@@ -203,8 +203,8 @@ export class BackupService {
     const assetRefs = new Map(homeAssets.map((asset, index) => [asset.id, `home-asset-${index + 1}`]));
     const residenceRefs = new Map(residences.map((residence, index) => [residence.id, `residence-${index + 1}`]));
     const residenceRelationships = residences.map((residence) => ({ residenceRef: residenceRefs.get(residence.id), householdOwnershipScope: residence.householdOwnershipScope, memberRefs: residenceMembers.filter((member) => member.residenceId === residence.id).map((member) => householdMemberRefs.get(member.householdMemberId)).filter((ref): ref is string => Boolean(ref)), realEstateProfileRef: residence.realEstateProfileId ? profileRefs.get(residence.realEstateProfileId) ?? null : null, insurancePolicyRef: residence.insurancePolicyId ? policyRefs.get(residence.insurancePolicyId) ?? null : null, homeAssetRefs: homeAssets.filter((asset) => asset.residenceId === residence.id).map((asset) => assetRefs.get(asset.id)).filter((ref): ref is string => Boolean(ref)) }));
-    const backupResidences = residences.map(({ realEstateProfileId, insurancePolicyId, householdOwnershipScope, ...residence }) => residence);
-    const backupHomeAssets = homeAssets.map(({ residenceId, ...asset }) => asset);
+    const backupResidences = residences.map(({ realEstateProfileId: _realEstateProfileId, insurancePolicyId: _insurancePolicyId, householdOwnershipScope: _householdOwnershipScope, ...residence }) => residence);
+    const backupHomeAssets = homeAssets.map(({ residenceId: _residenceId, ...asset }) => asset);
     const vehicleRelationships = vehicles.map((vehicle) => ({
       vehicleRef: vehicleRefs.get(vehicle.id),
       householdOwnershipScope: vehicle.householdOwnershipScope,
@@ -217,7 +217,7 @@ export class BackupService {
         ? policyRefs.get(vehicle.insurancePolicyId) ?? null
         : null,
     }));
-    const backupVehicles = vehicles.map(({ debtProfileId, insurancePolicyId, householdOwnershipScope, ...vehicle }) => vehicle);
+    const backupVehicles = vehicles.map(({ debtProfileId: _debtProfileId, insurancePolicyId: _insurancePolicyId, householdOwnershipScope: _householdOwnershipScope, ...vehicle }) => vehicle);
 
     const payload = JSON.stringify({
       accounts,

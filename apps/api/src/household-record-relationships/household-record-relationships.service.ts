@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -58,8 +59,8 @@ export class HouseholdRecordRelationshipsService {
     if (!household) throw new NotFoundException('Household not found');
   }
 
-  private async accountAttribution(id: string, db: PrismaService | any) { const record = await db.account.findUniqueOrThrow({ where: { id }, include: { ownershipMembers: { include: { householdMember: { select: { id: true, displayName: true } } } } } }); return { scope: record.ownershipScope, members: record.ownershipMembers.map((item: any) => item.householdMember) }; }
-  private async debtAttribution(id: string, db: PrismaService | any) { const record = await db.debtProfile.findUniqueOrThrow({ where: { id }, include: { responsibilityMembers: { include: { householdMember: { select: { id: true, displayName: true } } } } } }); return { scope: record.responsibilityScope, members: record.responsibilityMembers.map((item: any) => item.householdMember) }; }
-  private async recurringAttribution(id: string, db: PrismaService | any) { const record = await db.recurringTransaction.findUniqueOrThrow({ where: { id }, include: { responsibilityMembers: { include: { householdMember: { select: { id: true, displayName: true } } } } } }); return { scope: record.responsibilityScope, members: record.responsibilityMembers.map((item: any) => item.householdMember) }; }
-  private async obligationAttribution(id: string, db: PrismaService | any) { const record = await db.householdObligation.findUniqueOrThrow({ where: { id }, include: { responsibilityMembers: { include: { householdMember: { select: { id: true, displayName: true } } } } } }); return { scope: record.responsibilityScope, members: record.responsibilityMembers.map((item: any) => item.householdMember) }; }
+  private async accountAttribution(id: string, db: Prisma.TransactionClient) { const record = await db.account.findUniqueOrThrow({ where: { id }, include: { ownershipMembers: { include: { householdMember: { select: { id: true, displayName: true } } } } } }); return { scope: record.ownershipScope, members: record.ownershipMembers.map((item) => item.householdMember) }; }
+  private async debtAttribution(id: string, db: Prisma.TransactionClient) { const record = await db.debtProfile.findUniqueOrThrow({ where: { id }, include: { responsibilityMembers: { include: { householdMember: { select: { id: true, displayName: true } } } } } }); return { scope: record.responsibilityScope, members: record.responsibilityMembers.map((item) => item.householdMember) }; }
+  private async recurringAttribution(id: string, db: Prisma.TransactionClient) { const record = await db.recurringTransaction.findUniqueOrThrow({ where: { id }, include: { responsibilityMembers: { include: { householdMember: { select: { id: true, displayName: true } } } } } }); return { scope: record.responsibilityScope, members: record.responsibilityMembers.map((item) => item.householdMember) }; }
+  private async obligationAttribution(id: string, db: Prisma.TransactionClient) { const record = await db.householdObligation.findUniqueOrThrow({ where: { id }, include: { responsibilityMembers: { include: { householdMember: { select: { id: true, displayName: true } } } } } }); return { scope: record.responsibilityScope, members: record.responsibilityMembers.map((item) => item.householdMember) }; }
 }

@@ -20,7 +20,9 @@ test('switching accounts discards legacy writes and cannot surface cached record
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ owner: req.headers.authorization }));
     } else if (req.url === '/api-client.js' || req.url === '/register-sw.js') {
-      const path = 'apps/web/src/lib' + req.url.replace('.js', '.ts');
+      const path = req.url === '/api-client.js'
+        ? 'apps/web/src/lib/api-client.ts'
+        : 'apps/web/src/lib/register-sw.ts';
       res.setHeader('Content-Type', 'application/javascript');
       res.end(
         ts.transpileModule(readFileSync(path, 'utf8'), {
