@@ -102,6 +102,7 @@ describe('TimelineService', () => {
           },
         ]),
       },
+      vehicle: { findMany: vi.fn().mockResolvedValue([]) },
       homeMaintenanceTask: { findMany: vi.fn().mockResolvedValue([]) },
       cashflowEvent: {
         findMany: vi.fn().mockResolvedValue([

@@ -11,7 +11,13 @@ type VehicleInput = {
   model?: string;
   year?: number | null;
   vin?: string | null;
+  registrationExpirationDate?: string | null;
+  registrationStateOrRegion?: string | null;
   mileage?: number | null;
+  householdOwnershipScope?: 'HOUSEHOLD' | 'MEMBER' | 'SHARED' | 'UNKNOWN';
+  householdMemberIds?: string[];
+  debtProfileId?: string | null;
+  insurancePolicyId?: string | null;
   loanBalance?: string | null;
   leasePayment?: string | null;
   leaseEndDate?: string | null;
@@ -45,12 +51,13 @@ export class VehiclesService {
   list(userId: string) {
     return this.prisma.vehicle.findMany({
       where: { userId },
-      include: { maintenance: { orderBy: [{ completedAt: 'asc' }, { dueDate: 'asc' }] } },
+      include: { maintenance: { orderBy: [{ completedAt: 'asc' }, { dueDate: 'asc' }] }, ownershipMembers: { include: { householdMember: { select: { id: true, displayName: true, role: true } } }, }, debtProfile: { select: { id: true, account: { select: { name: true } } } }, insurancePolicy: { select: { id: true, provider: true, type: true, renewalDate: true } } },
       orderBy: [{ isActive: 'desc' }, { make: 'asc' }, { model: 'asc' }],
     });
   }
 
-  create(userId: string, input: VehicleInput & { make: string; model: string }) {
+  async create(userId: string, input: VehicleInput & { make: string; model: string }) {
+    await this.validateRelationships(userId, input);
     return this.prisma.vehicle.create({
       data: {
         userId,
@@ -61,7 +68,13 @@ export class VehiclesService {
         nickname: input.nickname ?? null,
         year: input.year ?? null,
         vin: input.vin ?? null,
+        registrationExpirationDate: date(input.registrationExpirationDate),
+        registrationStateOrRegion: input.registrationStateOrRegion ?? null,
         mileage: input.mileage ?? null,
+        mileageUpdatedAt: input.mileage === undefined || input.mileage === null ? null : new Date(),
+        householdOwnershipScope: input.householdOwnershipScope ?? 'UNKNOWN',
+        debtProfileId: input.debtProfileId ?? null,
+        insurancePolicyId: input.insurancePolicyId ?? null,
         loanBalance: input.loanBalance ? new Decimal(input.loanBalance) : null,
         leasePayment: input.leasePayment ? new Decimal(input.leasePayment) : null,
         leaseEndDate: date(input.leaseEndDate),
@@ -70,12 +83,14 @@ export class VehiclesService {
         valuationSource: input.valuationSource ?? null,
         valuedAt: date(input.valuedAt),
         notes: input.notes ?? null,
+        ownershipMembers: input.householdMemberIds?.length ? { create: input.householdMemberIds.map((householdMemberId) => ({ householdMemberId })) } : undefined,
       },
     });
   }
 
   async update(userId: string, id: string, input: VehicleInput) {
     await this.vehicleForUser(userId, id);
+    await this.validateRelationships(userId, input);
     return this.prisma.vehicle.update({
       where: { id },
       data: {
@@ -86,7 +101,13 @@ export class VehiclesService {
         ...(input.model !== undefined ? { model: input.model } : {}),
         ...(input.year !== undefined ? { year: input.year } : {}),
         ...(input.vin !== undefined ? { vin: input.vin } : {}),
-        ...(input.mileage !== undefined ? { mileage: input.mileage } : {}),
+        ...(input.registrationExpirationDate !== undefined ? { registrationExpirationDate: date(input.registrationExpirationDate) } : {}),
+        ...(input.registrationStateOrRegion !== undefined ? { registrationStateOrRegion: input.registrationStateOrRegion } : {}),
+        ...(input.mileage !== undefined ? { mileage: input.mileage, mileageUpdatedAt: input.mileage === null ? null : new Date() } : {}),
+        ...(input.householdOwnershipScope !== undefined ? { householdOwnershipScope: input.householdOwnershipScope } : {}),
+        ...(input.debtProfileId !== undefined ? { debtProfileId: input.debtProfileId } : {}),
+        ...(input.insurancePolicyId !== undefined ? { insurancePolicyId: input.insurancePolicyId } : {}),
+        ...(input.householdMemberIds !== undefined ? { ownershipMembers: { deleteMany: {}, create: input.householdMemberIds.map((householdMemberId) => ({ householdMemberId })) } } : {}),
         ...(input.loanBalance !== undefined ? { loanBalance: input.loanBalance ? new Decimal(input.loanBalance) : null } : {}),
         ...(input.leasePayment !== undefined ? { leasePayment: input.leasePayment ? new Decimal(input.leasePayment) : null } : {}),
         ...(input.leaseEndDate !== undefined ? { leaseEndDate: date(input.leaseEndDate) } : {}),
@@ -158,5 +179,19 @@ export class VehiclesService {
     const vehicle = await this.prisma.vehicle.findFirst({ where: { id, userId } });
     if (!vehicle) throw new NotFoundException('Vehicle not found');
     return vehicle;
+  }
+
+  private async validateRelationships(userId: string, input: VehicleInput) {
+    const scope = input.householdOwnershipScope;
+    const memberIds = input.householdMemberIds;
+    if (scope === 'MEMBER' && memberIds !== undefined && memberIds.length !== 1) throw new NotFoundException('One active household member is required');
+    if (scope === 'SHARED' && memberIds !== undefined && memberIds.length < 2) throw new NotFoundException('Two active household members are required');
+    if ((scope === 'HOUSEHOLD' || scope === 'UNKNOWN') && memberIds?.length) throw new NotFoundException('This ownership scope cannot include household members');
+    if (memberIds?.length) {
+      const members = await this.prisma.householdMember.findMany({ where: { id: { in: memberIds }, household: { ownerUserId: userId }, isActive: true }, select: { id: true } });
+      if (members.length !== new Set(memberIds).size) throw new NotFoundException('Household member not found');
+    }
+    if (input.debtProfileId) { const debt = await this.prisma.debtProfile.findFirst({ where: { id: input.debtProfileId, userId }, select: { id: true } }); if (!debt) throw new NotFoundException('Debt profile not found'); }
+    if (input.insurancePolicyId) { const policy = await this.prisma.insurancePolicy.findFirst({ where: { id: input.insurancePolicyId, userId, isActive: true }, select: { id: true } }); if (!policy) throw new NotFoundException('Insurance policy not found'); }
   }
 }

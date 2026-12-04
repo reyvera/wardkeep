@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
+import { HouseholdContextEditor } from '@/components/household-context-editor';
 import {
   Plus,
   Archive,
@@ -26,6 +27,7 @@ interface Account {
   source: 'synchronized' | 'manual';
   lastUpdatedAt: string;
   freshness: 'current' | 'stale';
+  ownership?: { scope: 'HOUSEHOLD' | 'MEMBER' | 'SHARED' | 'UNKNOWN'; members: Array<{ id: string; displayName: string }> };
 }
 
 interface DebtProfile {
@@ -363,6 +365,9 @@ export default function AccountsPage() {
                       {formatAccountType(account.type)} ·{' '}
                       {account.source === 'synchronized' ? 'Synced' : 'Manual'}
                       {account.freshness === 'stale' ? ' · may be outdated' : ''}
+                      {account.ownership?.scope === 'HOUSEHOLD' ? ' · Household' : ''}
+                      {account.ownership?.scope === 'MEMBER' ? ` · ${account.ownership.members.map((member) => member.displayName).join(', ')}` : ''}
+                      {account.ownership?.scope === 'SHARED' ? ` · Joint: ${account.ownership.members.map((member) => member.displayName).join(' + ')}` : ''}
                     </p>
                     {account.type === 'CREDIT_CARD' && account.creditLimit && (
                       <p className="text-xs text-content-tertiary">
@@ -398,6 +403,8 @@ export default function AccountsPage() {
                     </button>
                   </div>
                 </div>
+
+                <HouseholdContextEditor endpoint={`/household-record-relationships/accounts/${account.id}`} label="Ownership" initialScope={account.ownership?.scope ?? 'UNKNOWN'} initialMemberIds={account.ownership?.members.map((member) => member.id) ?? []} />
 
                 {/* Asset value for secured debt accounts */}
                 {isDebt && profile && (

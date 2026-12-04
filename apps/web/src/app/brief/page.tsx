@@ -16,6 +16,12 @@ interface MorningBrief {
   observations?: Array<{ kind: 'budget_warning' | 'budget_overspent' | 'unusual_charge' | 'spending_shift' | 'categorization_review'; summary: string; action: string; href: string }>;
   annualContext?: Array<{ summary: string; date: string }>;
   seasonalContext?: string[];
+  whatChanged?: {
+    detailedHistoryAvailable: boolean;
+    previousRecordedAt: string | null;
+    changes: Array<{ checkId: string; title: string; pillar: string; status: string; previousStatus: string | null; classification: string; explanation: string | null; versionTransition: boolean }>;
+    pillars: Array<{ pillar: string; previousScore: number; currentScore: number; delta: number }>;
+  };
   upcoming: Array<{ id: string; date: string; title: string; detail: string; href: string }>;
 }
 
@@ -117,6 +123,8 @@ export default function BriefPage() {
     : undefined;
   const canUpdatePriority = data.priority?.id && priorityStatus !== undefined && priorityStatus === 'ACTIVE';
   const attentionCount = data.attentionCount ?? (data.currentRisk ? 1 : 0);
+  const historicalChanges = data.whatChanged;
+  const hasHistoricalChanges = historicalChanges?.detailedHistoryAvailable && historicalChanges.changes.length > 0;
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
@@ -187,11 +195,34 @@ export default function BriefPage() {
         </div>
       </section>
 
-      {(data.currentRisk || observations.length > 0) && (
+      {(hasHistoricalChanges || data.currentRisk || observations.length > 0) && (
           <section className="border-b border-edge pb-6">
           <div className="flex items-start gap-3">
             <AlertTriangle size={20} className="mt-0.5 text-accent-yellow" />
             <div className="min-w-0 flex-1"><h2 className="card-title">WHAT CHANGED</h2>
+              {hasHistoricalChanges && (
+                <>
+                  {historicalChanges.pillars.slice(0, 1).map((pillar) => (
+                    <p key={pillar.pillar} className="mt-2 text-sm text-content-primary">
+                      {pillarLabel(pillar.pillar)} {pillar.delta > 0 ? 'increased' : 'decreased'} from {pillar.previousScore} to {pillar.currentScore}.
+                    </p>
+                  ))}
+                  <ul className="mt-3 divide-y divide-edge">
+                    {historicalChanges.changes.map((change) => (
+                      <li key={`${change.checkId}-${change.status}`} className="py-3 first:pt-0 last:pb-0">
+                        <p className="text-sm font-medium text-content-primary">{change.title}</p>
+                        <p className="mt-1 text-xs text-content-tertiary">
+                          {change.versionTransition ? 'Evaluation updated' : `${change.previousStatus?.replace(/_/g, ' ') ?? 'Previously recorded'} → ${change.status.replace(/_/g, ' ')}`}
+                        </p>
+                        {change.explanation && <p className="mt-1 text-sm leading-6 text-content-secondary">{change.explanation}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {historicalChanges && !historicalChanges.detailedHistoryAvailable && (
+                <p className="mt-2 text-sm text-content-secondary">Detailed check history was not recorded for the previous update.</p>
+              )}
               {periodicBrief.data?.scoreChange.delta !== null && periodicBrief.data?.scoreChange.delta !== undefined && (
                 <p className="mt-2 text-sm text-content-primary">
                   Readiness {periodicBrief.data.scoreChange.delta >= 0 ? 'increased' : 'decreased'} by {Math.abs(periodicBrief.data.scoreChange.delta)} points{periodicBrief.data.scoreChange.elapsedDays ? ` over ${periodicBrief.data.scoreChange.elapsedDays} recorded days` : ''}.

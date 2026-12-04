@@ -33,6 +33,22 @@ export interface MorningBrief {
   annualContext: Array<{ summary: string; date: Date }>;
   seasonalContext: string[];
   upcoming: TimelineEvent[];
+  /** Persisted deterministic check changes; absent for older stored briefs. */
+  whatChanged?: {
+    detailedHistoryAvailable: boolean;
+    previousRecordedAt: Date | null;
+    changes: Array<{
+      checkId: string;
+      title: string;
+      pillar: string;
+      status: string;
+      previousStatus: string | null;
+      classification: string;
+      explanation: string | null;
+      versionTransition: boolean;
+    }>;
+    pillars: Array<{ pillar: string; previousScore: number; currentScore: number; delta: number }>;
+  };
 }
 
 export interface PeriodicBrief {
@@ -150,6 +166,9 @@ export class AdvisorService {
   async getMorningBrief(userId: string, now = new Date()): Promise<MorningBrief> {
     const readiness = await this.readiness.getReadiness(userId);
     await this.recommendations.synchronize(userId, readiness.signals);
+    const whatChanged = typeof (this.readiness as any).getLatestHistoricalChanges === 'function'
+      ? await (this.readiness as any).getLatestHistoricalChanges(userId)
+      : undefined;
     const [recommendations, upcoming, budgetObservations, unusualChargeObservations, spendingShiftObservations, categorizationObservations, annualContext, seasonalContext] = await Promise.all([
       this.recommendations.list(userId),
       this.timeline.listUpcoming(userId, 7),
@@ -188,6 +207,7 @@ export class AdvisorService {
       annualContext,
       seasonalContext,
       upcoming,
+      whatChanged,
     };
   }
 
@@ -201,7 +221,7 @@ export class AdvisorService {
     const content = stored?.content as Partial<MorningBrief> | undefined;
     // Older snapshots lack the explicit readiness connection used by the current brief.
     // Recompute them rather than presenting a less explainable version of today's view.
-    return content?.attentionCount !== undefined ? (content as MorningBrief) : this.getMorningBrief(userId, now);
+    return content?.readiness !== undefined ? (content as MorningBrief) : this.getMorningBrief(userId, now);
   }
 
   /** Generates one local, deterministic briefing snapshot per household for the UTC day. */

@@ -46,8 +46,24 @@ describe('deterministic readiness check registry', () => {
     expect(lease.missingInputs).toEqual([]);
   });
 
+  it('uses explicit household facts to distinguish not applicable, unknown, and attention', () => {
+    const checks = evaluateReadinessChecks([], {
+      'dependent-income-protection': { applicable: false, explanation: 'No active dependents are recorded.' },
+      'income-concentration': { applicable: true, status: 'ATTENTION', supportingEvidence: ['One recorded income contributor.'] },
+      'disability-coverage-completeness': { applicable: true, status: 'UNKNOWN', missingInputs: ['Disability coverage relationship for each income contributor'], recommendedAction: 'Add disability coverage information.' },
+    });
+    expect(checks.find((check) => check.id === 'WK-PROT-013')).toMatchObject({ status: 'NOT_APPLICABLE' });
+    expect(checks.find((check) => check.id === 'WK-PROT-014')).toMatchObject({ status: 'ATTENTION' });
+    expect(checks.find((check) => check.id === 'WK-PROT-015')).toMatchObject({ status: 'UNKNOWN', recommendedAction: 'Add disability coverage information.' });
+  });
+
   it('keeps the same result for identical deterministic inputs', () => {
     const signals = [{ capabilityId: 'debt', type: 'warning' as const, magnitude: -4, pillar: 'prosperity' as const, summary: 'Recorded debt burden needs review.', weight: 1 }];
     expect(evaluateReadinessChecks(signals)).toEqual(evaluateReadinessChecks(signals));
+  });
+  it('preserves non-clickable actions when no optional action target is supplied', () => {
+    const check = evaluateReadinessChecks([], { 'income-concentration': { applicable: true, status: 'UNKNOWN', recommendedAction: 'Identify contributors.' } }).find((item) => item.id === 'WK-PROT-014')!;
+    expect(check.recommendedAction).toBe('Identify contributors.');
+    expect(check.actionTarget).toBeNull();
   });
 });

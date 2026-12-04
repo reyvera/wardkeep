@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Decimal } from 'decimal.js';
+import {
+  canonicalEvidenceHash,
+  compareCheckSnapshots,
+  explainCheckChange,
+  historicalChangeImportance,
+} from './check-history';
 
 import {
   computePillarScore,
@@ -18,6 +24,7 @@ import {
   ReadinessCheckResult,
   coverageForChecks,
   evaluateReadinessChecks,
+  READINESS_CHECK_REGISTRY,
 } from '@wardkeep/readiness';
 
 import { PrismaService } from '../prisma/prisma.service';
@@ -40,6 +47,9 @@ import {
   emergencyFundSignal,
   fixedObligationSignal,
 } from './generators/protection.generator';
+import { buildHouseholdReadinessContext, householdCheckOverrides } from './household-readiness-context';
+import { vehicleCheckOverrides } from './vehicle-readiness-context';
+import { residenceCheckOverrides } from './residence-readiness-context';
 
 /** Response shape for the readiness endpoint. */
 export interface ReadinessResponse {
@@ -149,6 +159,62 @@ export class ReadinessService {
       where: { id: userId },
       select: { lastDashboardViewedAt: true },
     });
+  }
+
+  /** Read-only deterministic history for the authenticated household's checks. */
+  async getCheckHistory(userId: string, checkId: string, limit = 20) {
+    const rows = await this.prisma.readinessCheckSnapshot.findMany({
+      where: { userId, checkId }, orderBy: { evaluatedAt: 'desc' }, take: Math.min(Math.max(limit, 1), 100),
+      select: { checkId: true, checkVersion: true, pillar: true, status: true, applicability: true, evidence: true, evidenceHash: true, missingInputs: true, action: true, actionTarget: true, evaluatedAt: true, readinessSnapshotId: true },
+    });
+    return rows.map((row, index) => this.historyEntry(row, rows[index + 1]));
+  }
+
+  async getPillarHistoryChanges(userId: string, pillar: string, limit = 20) {
+    const snapshots = await this.prisma.readinessSnapshot.findMany({
+      where: { userId, modelVersion: READINESS_MODEL_VERSION }, orderBy: { recordedAt: 'desc' }, take: Math.min(Math.max(limit, 2), 100),
+      select: { id: true, recordedAt: true, protection: true, provision: true, prosperity: true, peace: true, checkSnapshots: { where: { pillar: pillar.toUpperCase() as any }, select: { checkId: true, checkVersion: true, pillar: true, status: true, evidence: true, evidenceHash: true, missingInputs: true, evaluatedAt: true } } },
+    });
+    return snapshots.map((snapshot, index) => {
+      const previous = snapshots[index + 1];
+      const score = snapshot[pillar as 'protection' | 'provision' | 'prosperity' | 'peace'];
+      const changedChecks = snapshot.checkSnapshots.map((check) => this.historyEntry(check, previous?.checkSnapshots.find((item) => item.checkId === check.checkId))).filter((check) => check.classification !== 'UNCHANGED');
+      const classificationCounts = changedChecks.reduce<Record<string, number>>((counts, check) => ({ ...counts, [check.classification]: (counts[check.classification] ?? 0) + 1 }), {});
+      return { snapshotId: snapshot.id, recordedAt: snapshot.recordedAt, score, previousScore: previous ? previous[pillar as 'protection' | 'provision' | 'prosperity' | 'peace'] : null, delta: previous ? score - previous[pillar as 'protection' | 'provision' | 'prosperity' | 'peace'] : null, detailedHistoryAvailable: snapshot.checkSnapshots.length > 0, changedChecks: changedChecks.sort((a, b) => historicalChangeImportance(b.classification, b.status) - historicalChangeImportance(a.classification, a.status)), classificationCounts };
+    });
+  }
+
+  /** The compact comparison used by Morning Brief and pillar detail. */
+  async getLatestHistoricalChanges(userId: string, limit = 3) {
+    const snapshots = await this.prisma.readinessSnapshot.findMany({
+      where: { userId, modelVersion: READINESS_MODEL_VERSION }, orderBy: { recordedAt: 'desc' }, take: 2,
+      select: { id: true, recordedAt: true, protection: true, provision: true, prosperity: true, peace: true, checkSnapshots: { select: { checkId: true, checkVersion: true, status: true, evidence: true, evidenceHash: true, missingInputs: true, evaluatedAt: true, pillar: true } } },
+    });
+    const [current, previous] = snapshots;
+    if (!current) return { detailedHistoryAvailable: false, previousRecordedAt: null, changes: [], pillars: [] };
+    if (!previous || current.checkSnapshots.length === 0 || previous.checkSnapshots.length === 0) return { detailedHistoryAvailable: false, previousRecordedAt: previous?.recordedAt ?? null, changes: [], pillars: [] };
+    const changes = current.checkSnapshots.map((check) => this.historyEntry(check, previous.checkSnapshots.find((item) => item.checkId === check.checkId))).filter((entry) => entry.classification !== 'UNCHANGED').sort((a, b) => historicalChangeImportance(b.classification, b.status) - historicalChangeImportance(a.classification, a.status)).slice(0, Math.min(Math.max(limit, 1), 3));
+    const pillars = (['protection', 'provision', 'prosperity', 'peace'] as const).map((key) => ({ pillar: key, previousScore: previous[key], currentScore: current[key], delta: current[key] - previous[key] })).filter((item) => item.delta !== 0);
+    return { detailedHistoryAvailable: true, previousRecordedAt: previous.recordedAt, changes, pillars };
+  }
+
+  private historyEntry(current: any, previous?: any) {
+    const classification = compareCheckSnapshots(previous ? { ...previous, scoreEffect: null } : null, { ...current, scoreEffect: null });
+    return {
+      checkId: current.checkId,
+      title: READINESS_CHECK_REGISTRY.find((definition) => definition.id === current.checkId)?.title ?? current.checkId,
+      pillar: current.pillar,
+      checkVersion: current.checkVersion,
+      status: current.status,
+      previousStatus: previous?.status ?? null,
+      classification,
+      explanation: previous ? explainCheckChange(current.checkId, previous.evidence, current.evidence, classification) : null,
+      versionTransition: Boolean(previous && previous.checkVersion !== current.checkVersion),
+      previousEvaluatedAt: previous?.evaluatedAt ?? null,
+      currentEvaluatedAt: current.evaluatedAt,
+      evidenceChanged: Boolean(previous && previous.evidenceHash !== current.evidenceHash),
+      actionTarget: current.actionTarget ? { href: current.actionTarget } : null,
+    };
   }
 
   /** Computes an explicit, non-persistent what-if comparison from current evidence. */
@@ -279,7 +345,7 @@ export class ReadinessService {
           continue;
         }
 
-        await this.recordSnapshot(user.id, observedOverall, readiness.pillars, readiness.signals);
+        await this.recordSnapshot(user.id, observedOverall, readiness.pillars, readiness.signals, readiness.checks);
         recorded++;
       } catch {
         // One malformed household record must not prevent other daily snapshots.
@@ -300,7 +366,7 @@ export class ReadinessService {
       const readiness = await this.getReadiness(userId);
       const observedOverall = readiness.overallAssessment.score;
       if (observedOverall !== null) {
-        await this.recordSnapshot(userId, observedOverall, readiness.pillars, readiness.signals);
+        await this.recordSnapshot(userId, observedOverall, readiness.pillars, readiness.signals, readiness.checks);
       }
     } catch {
       // Snapshot refresh is deliberately best-effort after a successful write.
@@ -558,6 +624,7 @@ export class ReadinessService {
     );
     // Checks are a stable audit layer over the existing deterministic signals.
     // They never call AI and do not alter the published Model 2 score.
+    const householdContext = await buildHouseholdReadinessContext(this.prisma, userId);
     const checks = evaluateReadinessChecks([
       ...allSignals,
       ...(coverage === 0
@@ -568,8 +635,17 @@ export class ReadinessService {
             magnitude: 0,
             pillar: 'peace' as const,
             summary: 'Peace is derived from observed direct readiness pillars and recorded attention items.',
+            historicalFacts: {
+              activeAttentionCount: allSignals.filter((signal) => signal.type === 'risk' || signal.type === 'warning').length,
+              warningCount: allSignals.filter((signal) => signal.type === 'warning').length,
+              criticalCount: allSignals.filter((signal) => signal.type === 'risk' && Math.abs(signal.magnitude) >= 7).length,
+            },
           }]),
-    ]);
+    ], {
+      ...householdCheckOverrides(householdContext),
+      ...(await vehicleCheckOverrides(this.prisma, userId)),
+      ...(await residenceCheckOverrides(this.prisma, userId)),
+    });
     const pillarAudits = Object.fromEntries(
       (Object.keys(pillars) as Array<keyof ActivePillarScores>).map((pillar) => {
         const pillarChecks = checks.filter((check) => check.pillar === pillar);
@@ -708,6 +784,7 @@ export class ReadinessService {
     overall: number,
     pillars: ActivePillarScores,
     signals: Signal[] = [],
+    checks: ReadinessCheckResult[] = [],
   ): Promise<void> {
     const today = new Date();
     today.setUTCHours(0, 0, 0, 0);
@@ -766,6 +843,8 @@ export class ReadinessService {
       await tx.readinessSignal.deleteMany({ where: { snapshotId: snapshot.id } });
       await tx.readinessObservation.deleteMany({ where: { snapshotId: snapshot.id } });
       await tx.readinessScoreChange.deleteMany({ where: { snapshotId: snapshot.id } });
+      await tx.readinessCheckSnapshot.deleteMany({ where: { readinessSnapshotId: snapshot.id } });
+      await tx.readinessCheckSnapshot.createMany({ data: checks.map((check) => ({ userId, readinessSnapshotId: snapshot.id, checkId: check.id, checkVersion: check.version, pillar: check.pillar.toUpperCase() as 'PROTECTION' | 'PROVISION' | 'PREPARATION' | 'PROSPERITY' | 'PEACE', domain: check.domain, status: check.status, applicability: check.applicability, scoreEffect: null, evidence: { evidenceSchemaVersion: 1, facts: check.historicalFacts ?? null, supportingEvidence: check.supportingEvidence, explanation: check.explanation } as Prisma.InputJsonValue, evidenceHash: canonicalEvidenceHash({ facts: check.historicalFacts ?? null, missingInputs: check.missingInputs, status: check.status }), missingInputs: check.missingInputs, action: check.recommendedAction, actionTarget: check.actionTarget?.href ?? null, evaluatedAt: today })) });
 
       await tx.readinessObservation.createMany({
         data: observations.map((observation) => ({

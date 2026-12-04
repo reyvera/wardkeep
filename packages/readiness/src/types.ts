@@ -36,6 +36,8 @@ export interface Signal {
     label?: string;
     timeToCompletionDays?: number;
   };
+  /** Compact deterministic facts captured with a check snapshot; never raw records or UI copy. */
+  historicalFacts?: Record<string, unknown>;
 }
 
 /** A fact collected by a capability before it is interpreted as a signal. */

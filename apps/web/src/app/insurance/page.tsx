@@ -4,6 +4,7 @@ import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Pencil, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { PolicyHouseholdContextEditor } from '@/components/policy-household-context-editor';
 
 type PolicyType =
   'AUTO' | 'HOME' | 'RENTERS' | 'HEALTH' | 'LIFE' | 'DISABILITY' | 'UMBRELLA' | 'OTHER';
@@ -24,6 +25,7 @@ interface Policy {
   renewalDate: string | null;
   notes: string | null;
   isActive: boolean;
+  memberRelationships?: Array<{ householdMemberId: string; role: 'POLICY_HOLDER' | 'INSURED_PERSON' | 'BENEFICIARY' }>;
 }
 interface Account {
   id: string;
@@ -558,6 +560,7 @@ export default function InsurancePage() {
                     </span>
                   )}
                 </div>
+                <PolicyHouseholdContextEditor policyId={policy.id} policyType={policy.type} relationships={policy.memberRelationships ?? []} />
               </div>
             </div>
           </article>

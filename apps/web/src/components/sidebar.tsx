@@ -28,6 +28,7 @@ import {
   CreditCard,
   Settings,
   LogOut,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { apiClient } from '@/lib/api-client';
@@ -43,6 +44,7 @@ const navItems = [
   { href: '/planned-expenses', label: 'Planned expenses', icon: Wallet },
   { href: '/financial-goals', label: 'Financial goals', icon: Target },
   { href: '/vehicles', label: 'Vehicles', icon: Car },
+  { href: '/properties', label: 'Homes', icon: House },
   { href: '/home-maintenance', label: 'Home maintenance', icon: House },
   { href: '/emergency-preparedness', label: 'Emergency preparedness', icon: ShieldAlert },
   { href: '/household-transitions', label: 'Transition plans', icon: HeartHandshake },
@@ -54,6 +56,7 @@ const navItems = [
   { href: '/estate-documents', label: 'Estate planning', icon: ShieldCheck },
   { href: '/income-sources', label: 'Income sources', icon: Wallet },
   { href: '/dependents', label: 'Dependents', icon: ShieldCheck },
+  { href: '/household', label: 'Household', icon: Users },
   { href: '/external-commitments', label: 'External commitments', icon: Wallet },
   { href: '/recommendations', label: 'Actions', icon: ListChecks },
   { href: '/timeline', label: 'Timeline', icon: CalendarDays },

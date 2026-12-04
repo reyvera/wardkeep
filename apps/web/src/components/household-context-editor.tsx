@@ -1,0 +1,12 @@
+'use client';
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '@/lib/api-client';
+import { HouseholdMemberPicker } from './household-member-picker';
+type Scope = 'HOUSEHOLD' | 'MEMBER' | 'SHARED' | 'UNKNOWN';
+export function HouseholdContextEditor({ endpoint, label, initialScope = 'UNKNOWN', initialMemberIds = [], onDone }: { endpoint: string; label: 'Ownership' | 'Responsibility'; initialScope?: Scope; initialMemberIds?: string[]; onDone?: () => void }) {
+  const client = useQueryClient(); const [open, setOpen] = useState(false); const [scope, setScope] = useState<Scope>(initialScope); const [members, setMembers] = useState(initialMemberIds);
+  const save = useMutation({ mutationFn: () => apiClient.put(endpoint, { scope, householdMemberIds: members }), onSuccess: () => { client.invalidateQueries({ queryKey: ['accounts'] }); client.invalidateQueries({ queryKey: ['debt-profiles'] }); client.invalidateQueries({ queryKey: ['recurring'] }); setOpen(false); onDone?.(); } });
+  const scopeText = scope === 'UNKNOWN' ? 'Unknown' : scope === 'HOUSEHOLD' ? 'Household' : scope === 'MEMBER' ? 'One member' : 'Shared';
+  return <div className="ml-14 border-t border-edge pt-2 text-xs"><div className="flex items-center gap-2 text-content-secondary"><span>{label}: {scopeText}</span><button className="btn-ghost px-1 text-xs text-accent-blue" onClick={() => setOpen(!open)}>{open ? 'Close' : 'Edit'}</button></div>{open && <div className="mt-3 space-y-3"><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{(['UNKNOWN', 'HOUSEHOLD', 'MEMBER', 'SHARED'] as Scope[]).map((item) => <label key={item} className="flex items-center gap-2 rounded-lg border border-edge px-2 py-2"><input type="radio" checked={scope === item} onChange={() => { setScope(item); if (item === 'UNKNOWN' || item === 'HOUSEHOLD') setMembers([]); }}/>{item === 'MEMBER' ? 'One member' : item[0] + item.slice(1).toLowerCase()}</label>)}</div>{(scope === 'MEMBER' || scope === 'SHARED') && <HouseholdMemberPicker multiple={scope === 'SHARED'} value={members} onChange={setMembers} label={label === 'Ownership' ? 'Owner' : 'Responsible member'} />}{save.isError && <p className="text-accent-red">{save.error.message}</p>}<button className="btn-secondary text-xs" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? 'Saving…' : `Save ${label.toLowerCase()}`}</button></div>}</div>;
+}

@@ -116,7 +116,14 @@ async function generateBudgetAdherenceSignals(
     return signals;
   }
 
-  signals.push(...budgetPaceSignals(totalAllocated, totalSpent, summary.overspentCount, now));
+  const historicalFacts = {
+    overspentCategoryCount: summary.overspentCount,
+    overPlanAmount: Number(Decimal.max(0, totalSpent.sub(totalAllocated)).toFixed(2)),
+    plannedAmount: Number(totalAllocated.toFixed(2)),
+    spentAmount: Number(totalSpent.toFixed(2)),
+    expectedSpendToDate: Number(totalAllocated.mul(new Decimal(now.getUTCDate()).div(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate())).toFixed(2)),
+  };
+  signals.push(...budgetPaceSignals(totalAllocated, totalSpent, summary.overspentCount, now).map((signal) => ({ ...signal, historicalFacts })));
 
   return signals;
 }
@@ -178,6 +185,9 @@ async function generateCashFlowSignals(
   });
 
   let totalBelowZeroCount = 0;
+  let minimumProjectedCash: Decimal | null = null;
+  let minimumProjectedCashDate: Date | null = null;
+  let firstNegativeDate: Date | null = null;
 
   for (const account of accounts) {
     // Skip liability accounts
@@ -231,6 +241,12 @@ async function generateCashFlowSignals(
       }));
 
     const result = projectCashFlow(cashFlowAccount, accountRecurring, accountEvents);
+    for (const projection of result.projections) {
+      if (!minimumProjectedCash || projection.balance.lt(minimumProjectedCash)) {
+        minimumProjectedCash = projection.balance;
+        minimumProjectedCashDate = projection.date;
+      }
+    }
 
     // Count below-zero notifications within the next 30 days
     const thirtyDaysFromNow = new Date();
@@ -241,9 +257,16 @@ async function generateCashFlowSignals(
     );
 
     totalBelowZeroCount += urgentNotifications.length;
+    const firstForAccount = urgentNotifications[0];
+    if (firstForAccount && (!firstNegativeDate || firstForAccount.date < firstNegativeDate)) firstNegativeDate = firstForAccount.date;
   }
 
-  signals.push(cashFlowProjectionSignal(totalBelowZeroCount));
+  signals.push({ ...cashFlowProjectionSignal(totalBelowZeroCount), historicalFacts: {
+    forecastHorizonDays: 30,
+    minimumProjectedCash: minimumProjectedCash ? Number(minimumProjectedCash.toFixed(2)) : null,
+    minimumProjectedCashDate: minimumProjectedCashDate?.toISOString().slice(0, 10) ?? null,
+    firstNegativeDate: firstNegativeDate?.toISOString().slice(0, 10) ?? null,
+  } });
 
   return signals;
 }

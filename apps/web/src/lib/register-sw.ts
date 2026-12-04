@@ -1,9 +1,9 @@
 export function registerServiceWorker() {
+  // Discard even malformed entries. The legacy queue has no owner field.
+  localStorage.removeItem('offline-queue');
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {
-        // SW registration failed — app still works without it
-      });
+    void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {
+      // The app can still make network requests without a service worker.
     });
   }
 }

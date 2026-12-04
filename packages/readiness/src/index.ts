@@ -32,6 +32,7 @@ export type {
   ReadinessCheckApplicability,
   ReadinessCheckId,
   ReadinessCheckResult,
+  ReadinessCheckOverride,
   ReadinessCheckStatus,
   ReadinessDomain,
 } from './checks';

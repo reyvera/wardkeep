@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
+import { HouseholdContextEditor } from '@/components/household-context-editor';
 import {
   Plus,
   Calculator,
@@ -83,6 +84,7 @@ interface AccountDebt {
   apr: string;
   minimumPayment: string;
   priority: number;
+  responsibility?: { scope: 'HOUSEHOLD' | 'MEMBER' | 'SHARED' | 'UNKNOWN'; members: Array<{ id: string; displayName: string }> };
 }
 
 interface DebtProfileResponse {
@@ -94,6 +96,7 @@ interface DebtProfileResponse {
   minimumPayment: string;
   assetValue: string | null;
   priority: number;
+  responsibility?: { scope: 'HOUSEHOLD' | 'MEMBER' | 'SHARED' | 'UNKNOWN'; members: Array<{ id: string; displayName: string }> };
 }
 
 interface SavedPlan {
@@ -588,6 +591,7 @@ export default function DebtPage() {
                         )}
                       </p>
                     )}
+                    {profile && <HouseholdContextEditor endpoint={`/household-record-relationships/debt-profiles/${profile.id}`} label="Responsibility" initialScope={profile.responsibility?.scope ?? 'UNKNOWN'} initialMemberIds={profile.responsibility?.members.map((member) => member.id) ?? []} />}
                   </div>
                   <p className="text-sm font-bold tabular-nums text-accent-red">
                     ${formatCurrency(parseFloat(debt.balance))}

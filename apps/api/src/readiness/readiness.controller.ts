@@ -5,6 +5,7 @@ import {
   Get,
   Post,
   Query,
+  Param,
   Req,
   UseGuards,
   UseInterceptors,
@@ -94,6 +95,7 @@ export class ReadinessController {
           readiness.overallAssessment.score,
           readiness.pillars,
           readiness.signals,
+          readiness.checks,
         )
         .catch(() => {
           // Non-fatal: snapshot persistence failure shouldn't block response
@@ -102,6 +104,12 @@ export class ReadinessController {
 
     return readiness;
   }
+
+  @Get('history/checks/:checkId')
+  getCheckHistory(@Req() req: ScopedRequest, @Param('checkId') checkId: string, @Query('limit') limit?: string) { return this.readinessService.getCheckHistory(req.userId!, checkId, Number(limit ?? 20)); }
+
+  @Get('history/pillars/:pillar')
+  getPillarHistory(@Req() req: ScopedRequest, @Param('pillar') pillar: string, @Query('limit') limit?: string) { return this.readinessService.getPillarHistoryChanges(req.userId!, pillar, Number(limit ?? 20)); }
 
   /** Returns a read-only deterministic readiness comparison; it never writes household data. */
   @Post('scenario')

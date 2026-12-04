@@ -1,5 +1,3 @@
-import { offlineQueue } from './offline-queue';
-
 /**
  * Browser requests stay on the current web origin and are proxied to the API
  * by Next.js. This keeps the public deployment to one origin and one exposed
@@ -52,43 +50,25 @@ class ApiClient {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
 
-    try {
-      const res = await fetch(`${API_BASE}${path}`, {
-        ...options,
-        headers: { ...headers, ...options?.headers },
-      });
+    const requestToken = this.token;
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      cache: 'no-store',
+      headers: { ...headers, ...options?.headers },
+    });
 
-      if (!res.ok) {
-        // Handle 401 — session expired or invalid
-        if (res.status === 401 && !path.startsWith('/auth/')) {
-          this.onUnauthorized?.();
-        }
-
-        const error = await res.json().catch(() => ({ message: 'Request failed' }));
-        throw new Error(error.message ?? `HTTP ${res.status}`);
+    if (!res.ok) {
+      // Handle 401 — session expired or invalid
+      if (res.status === 401 && requestToken === this.token && !path.startsWith('/auth/')) {
+        this.onUnauthorized?.();
       }
 
-      if (res.status === 204) return undefined as T;
-      return res.json();
-    } catch (error) {
-      const method = options?.method ?? 'GET';
-
-      // Queue mutating requests when offline
-      if (
-        typeof navigator !== 'undefined' &&
-        !navigator.onLine &&
-        ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) &&
-        !path.startsWith('/readiness/scenario')
-      ) {
-        const body = options?.body ? JSON.parse(options.body as string) : undefined;
-        const queued = offlineQueue.add({ method, path, body });
-        if (queued) {
-          return { _queued: true } as T;
-        }
-      }
-
-      throw error;
+      const error = await res.json().catch(() => ({ message: 'Request failed' }));
+      throw new Error(error.message ?? `HTTP ${res.status}`);
     }
+
+    if (res.status === 204) return undefined as T;
+    return res.json();
   }
 
   get<T>(path: string) {

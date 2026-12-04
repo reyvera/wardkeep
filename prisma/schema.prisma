@@ -44,6 +44,7 @@ model User {
   financialGoals        FinancialGoal[]
   vehicles              Vehicle[]
   homeAssets            HomeAsset[]
+  residences            Residence[]
   homeMaintenanceTasks  HomeMaintenanceTask[]
   emergencyPreparednessItems EmergencyPreparednessItem[]
   householdTransitionPlans HouseholdTransitionPlan[]
@@ -54,6 +55,7 @@ model User {
   handoffSummaries       HandoffSummary[]
   ownedHousehold         Household? @relation("HouseholdOwner")
   householdMembership    HouseholdMembership?
+  householdMemberProfile HouseholdMember? @relation("LinkedHouseholdUser")
   capabilitySettings    CapabilitySetting[]
   recommendations       Recommendation[]
   advisorInsights       AdvisorInsight[]
@@ -87,12 +89,55 @@ enum HouseholdMembershipRole {
 model Household {
   id          String                @id @default(uuid())
   ownerUserId String                @unique
+  displayName String?               @db.VarChar(120)
   createdAt   DateTime              @default(now())
   updatedAt   DateTime              @updatedAt
 
   owner       User                  @relation("HouseholdOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
   members     HouseholdMembership[]
+  householdMembers HouseholdMember[]
   invitations TrustedAccessInvitation[] @relation("HouseholdInvitations")
+}
+
+enum HouseholdMemberRole {
+  ADULT
+  DEPENDENT
+}
+
+/// A factual person record for readiness. A member need not have a Wardkeep login.
+/// It intentionally stores no government, health, or demographic identifiers.
+model HouseholdMember {
+  id                       String              @id @default(uuid())
+  householdId              String
+  linkedUserId             String?             @unique
+  displayName              String              @db.VarChar(120)
+  role                     HouseholdMemberRole
+  contributesIncome        Boolean             @default(false)
+  isFinanciallyResponsible Boolean             @default(false)
+  isActive                 Boolean             @default(true)
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  linkedUser User? @relation("LinkedHouseholdUser", fields: [linkedUserId], references: [id], onDelete: SetNull)
+  incomeSources IncomeSource[]
+  policyRelationships InsurancePolicyMember[]
+  accountOwnerships AccountMember[]
+  debtResponsibilities DebtProfileMember[]
+  recurringResponsibilities RecurringTransactionMember[]
+  obligationResponsibilities HouseholdObligationMember[]
+  vehicleOwnerships VehicleMember[]
+  residenceOwnerships ResidenceMember[]
+
+  @@index([householdId, isActive, role])
+}
+
+/// Describes a record's household relationship only; it never changes financial calculations.
+enum HouseholdRecordScope {
+  HOUSEHOLD
+  MEMBER
+  SHARED
+  UNKNOWN
 }
 
 model HouseholdMembership {
@@ -360,6 +405,7 @@ model Account {
   initialBalance Decimal     @db.Decimal(19, 4)
   creditLimit    Decimal?    @db.Decimal(19, 4)
   isArchived     Boolean     @default(false)
+  ownershipScope HouseholdRecordScope @default(UNKNOWN)
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
@@ -372,9 +418,21 @@ model Account {
   investmentHoldings       InvestmentHolding[]
   realEstateProfile        RealEstateProfile?
   cashflowEvents           CashflowEvent[]
+  ownershipMembers        AccountMember[]
 
   @@unique([userId, name])
   @@index([userId, isArchived])
+}
+
+model AccountMember {
+  id String @id @default(uuid())
+  accountId String
+  householdMemberId String
+  createdAt DateTime @default(now())
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  householdMember HouseholdMember @relation(fields: [householdMemberId], references: [id], onDelete: Cascade)
+  @@unique([accountId, householdMemberId])
+  @@index([householdMemberId])
 }
 
 enum AccountType {
@@ -437,6 +495,58 @@ model RealEstateProfile {
   updatedAt         DateTime @updatedAt
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  residence Residence?
+}
+
+enum ResidenceTenure {
+  OWNED
+  RENTED
+  OTHER
+}
+
+enum ResidenceType {
+  HOUSE
+  CONDO
+  TOWNHOME
+  MOBILE_HOME
+  OTHER
+}
+
+/// A minimal household-facing relationship node. Financial facts continue to
+/// live in the linked real-estate account/profile, policy, and debt records.
+model Residence {
+  id String @id @default(uuid())
+  userId String
+  label String @db.VarChar(120)
+  type ResidenceType
+  tenure ResidenceTenure
+  isPrimaryResidence Boolean @default(false)
+  householdOwnershipScope HouseholdRecordScope @default(UNKNOWN)
+  realEstateProfileId String? @unique
+  insurancePolicyId String? @unique
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ownershipMembers ResidenceMember[]
+  realEstateProfile RealEstateProfile? @relation(fields: [realEstateProfileId], references: [id], onDelete: SetNull)
+  insurancePolicy InsurancePolicy? @relation(fields: [insurancePolicyId], references: [id], onDelete: SetNull)
+  homeAssets HomeAsset[]
+
+  @@index([userId, isActive])
+  @@index([userId, isPrimaryResidence])
+}
+
+model ResidenceMember {
+  id String @id @default(uuid())
+  residenceId String
+  householdMemberId String
+  createdAt DateTime @default(now())
+  residence Residence @relation(fields: [residenceId], references: [id], onDelete: Cascade)
+  householdMember HouseholdMember @relation(fields: [householdMemberId], references: [id], onDelete: Cascade)
+  @@unique([residenceId, householdMemberId])
+  @@index([householdMemberId])
 }
 
 // ─── Household Protection ───────────────────────────────────────────────────────
@@ -489,10 +599,35 @@ model InsurancePolicy {
 
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   paymentAccount Account? @relation("BundledInsurancePayments", fields: [paymentAccountId], references: [id], onDelete: SetNull)
+  memberRelationships InsurancePolicyMember[]
+  vehicles Vehicle[]
+  residence Residence?
 
   @@index([userId, isActive])
   @@index([userId, renewalDate])
   @@index([paymentAccountId])
+}
+
+enum InsurancePolicyMemberRole {
+  POLICY_HOLDER
+  INSURED_PERSON
+  BENEFICIARY
+}
+
+/// Optional policy-to-person facts. Missing relationships mean ownership or
+/// coverage applicability is unknown; Wardkeep never infers it from a policy name.
+model InsurancePolicyMember {
+  id                String                    @id @default(uuid())
+  insurancePolicyId String
+  householdMemberId String
+  role              InsurancePolicyMemberRole
+  createdAt         DateTime                  @default(now())
+
+  insurancePolicy InsurancePolicy @relation(fields: [insurancePolicyId], references: [id], onDelete: Cascade)
+  householdMember HouseholdMember @relation(fields: [householdMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([insurancePolicyId, householdMemberId, role], map: "InsurancePolicyMember_insurancePolicyId_householdMemberId_role_")
+  @@index([householdMemberId, role])
 }
 
 enum EstateDocumentType {
@@ -549,6 +684,7 @@ enum EmploymentPayType {
 model IncomeSource {
   id                String           @id @default(uuid())
   userId            String
+  householdMemberId String?
   name              String           @db.VarChar(100)
   kind              IncomeSourceKind @default(EMPLOYMENT)
   frequency         IncomeFrequency
@@ -564,9 +700,11 @@ model IncomeSource {
   updatedAt         DateTime         @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  householdMember HouseholdMember? @relation(fields: [householdMemberId], references: [id], onDelete: SetNull)
 
   @@index([userId, isActive])
   @@index([userId, reviewDate])
+  @@index([householdMemberId])
 }
 
 enum DependentRelationship {
@@ -603,14 +741,27 @@ model HouseholdObligation {
   isVariable    Boolean  @default(false)
   reviewDate    DateTime? @db.Date
   isActive      Boolean  @default(true)
+  responsibilityScope HouseholdRecordScope @default(UNKNOWN)
   notes         String?  @db.VarChar(1000)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  responsibilityMembers HouseholdObligationMember[]
 
   @@index([userId, isActive])
   @@index([userId, reviewDate])
+}
+
+model HouseholdObligationMember {
+  id String @id @default(uuid())
+  householdObligationId String
+  householdMemberId String
+  createdAt DateTime @default(now())
+  householdObligation HouseholdObligation @relation(fields: [householdObligationId], references: [id], onDelete: Cascade)
+  householdMember HouseholdMember @relation(fields: [householdMemberId], references: [id], onDelete: Cascade)
+  @@unique([householdObligationId, householdMemberId], map: "HouseholdObligationMember_householdObligationId_householdMember")
+  @@index([householdMemberId])
 }
 
 model PlannedExpense {
@@ -662,7 +813,13 @@ model Vehicle {
   model        String    @db.VarChar(80)
   year         Int?
   vin          String?   @db.VarChar(17)
+  registrationExpirationDate DateTime? @db.Date
+  registrationStateOrRegion String? @db.VarChar(80)
   mileage      Int?
+  mileageUpdatedAt DateTime? @db.Date
+  householdOwnershipScope HouseholdRecordScope @default(UNKNOWN)
+  debtProfileId String? @unique
+  insurancePolicyId String?
   loanBalance  Decimal?  @db.Decimal(19, 4)
   leasePayment Decimal?  @db.Decimal(19, 4)
   leaseEndDate DateTime? @db.Date
@@ -677,8 +834,24 @@ model Vehicle {
 
   user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   maintenance VehicleMaintenance[]
+  ownershipMembers VehicleMember[]
+  debtProfile DebtProfile? @relation(fields: [debtProfileId], references: [id], onDelete: SetNull)
+  insurancePolicy InsurancePolicy? @relation(fields: [insurancePolicyId], references: [id], onDelete: SetNull)
 
   @@index([userId, isActive])
+  @@index([insurancePolicyId])
+  @@index([userId, registrationExpirationDate])
+}
+
+model VehicleMember {
+  id String @id @default(uuid())
+  vehicleId String
+  householdMemberId String
+  createdAt DateTime @default(now())
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  householdMember HouseholdMember @relation(fields: [householdMemberId], references: [id], onDelete: Cascade)
+  @@unique([vehicleId, householdMemberId])
+  @@index([householdMemberId])
 }
 
 enum VehicleKind {
@@ -726,6 +899,7 @@ model VehicleMaintenance {
 model HomeAsset {
   id                   String    @id @default(uuid())
   userId               String
+  residenceId          String?
   name                 String    @db.VarChar(120)
   type                 String    @db.VarChar(80)
   installedAt          DateTime? @db.Date
@@ -737,9 +911,11 @@ model HomeAsset {
   updatedAt            DateTime  @updatedAt
 
   user  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  residence Residence?        @relation(fields: [residenceId], references: [id], onDelete: SetNull)
   tasks HomeMaintenanceTask[]
 
   @@index([userId, isActive])
+  @@index([residenceId])
 }
 
 /// A recorded home-maintenance reminder. A due date does not confirm that the
@@ -1025,13 +1201,26 @@ model RecurringTransaction {
   isDismissed    Boolean             @default(false)
   isActive       Boolean             @default(true)
   isSubscription Boolean             @default(false)
+  responsibilityScope HouseholdRecordScope @default(UNKNOWN)
   cancelledAt    DateTime?           @db.Date
   createdAt      DateTime            @default(now())
 
   user    User    @relation(fields: [userId], references: [id])
   account Account @relation(fields: [accountId], references: [id])
+  responsibilityMembers RecurringTransactionMember[]
 
   @@index([userId, isActive])
+}
+
+model RecurringTransactionMember {
+  id String @id @default(uuid())
+  recurringTransactionId String
+  householdMemberId String
+  createdAt DateTime @default(now())
+  recurringTransaction RecurringTransaction @relation(fields: [recurringTransactionId], references: [id], onDelete: Cascade)
+  householdMember HouseholdMember @relation(fields: [householdMemberId], references: [id], onDelete: Cascade)
+  @@unique([recurringTransactionId, householdMemberId], map: "RecurringTransactionMember_recurringTransactionId_householdMemb")
+  @@index([householdMemberId])
 }
 
 enum RecurrenceFrequency {
@@ -1287,12 +1476,26 @@ model DebtProfile {
   minimumPayment Decimal  @db.Decimal(19, 4)
   assetValue     Decimal? @db.Decimal(19, 4) // Linked asset value (home, vehicle) for secured debts
   priority       Int      @default(0)
+  responsibilityScope HouseholdRecordScope @default(UNKNOWN)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  responsibilityMembers DebtProfileMember[]
+  vehicle Vehicle?
 
   @@index([userId])
+}
+
+model DebtProfileMember {
+  id String @id @default(uuid())
+  debtProfileId String
+  householdMemberId String
+  createdAt DateTime @default(now())
+  debtProfile DebtProfile @relation(fields: [debtProfileId], references: [id], onDelete: Cascade)
+  householdMember HouseholdMember @relation(fields: [householdMemberId], references: [id], onDelete: Cascade)
+  @@unique([debtProfileId, householdMemberId])
+  @@index([householdMemberId])
 }
 
 // ─── Saved Payoff Plans ─────────────────────────────────────────────────────────
@@ -1390,9 +1593,36 @@ model ReadinessSnapshot {
   signals ReadinessSignal[]
   observations ReadinessObservation[]
   changes ReadinessScoreChange[]
+  checkSnapshots ReadinessCheckSnapshot[]
 
   @@unique([userId, recordedAt, modelVersion])
   @@index([userId, modelVersion, recordedAt])
+}
+
+/// A compact, deterministic audit record of one check at one readiness snapshot.
+/// Evidence is bounded check-level context, never raw financial/source payloads.
+model ReadinessCheckSnapshot {
+  id                  String   @id @default(uuid())
+  userId              String
+  readinessSnapshotId String
+  checkId             String   @db.VarChar(40)
+  checkVersion        Int
+  pillar              ReadinessPillarEnum
+  domain              String   @db.VarChar(40)
+  status              String   @db.VarChar(30)
+  applicability       String   @db.VarChar(20)
+  scoreEffect         Int?
+  evidence            Json
+  evidenceHash        String   @db.VarChar(64)
+  missingInputs       String[] @default([])
+  action              String?  @db.VarChar(240)
+  actionTarget        String?  @db.VarChar(240)
+  evaluatedAt         DateTime
+  createdAt           DateTime @default(now())
+
+  snapshot ReadinessSnapshot @relation(fields: [readinessSnapshotId], references: [id], onDelete: Cascade)
+  @@unique([readinessSnapshotId, checkId])
+  @@index([userId, checkId, evaluatedAt])
 }
 
 /// Raw, household-scoped facts published by capabilities for a daily readiness snapshot.

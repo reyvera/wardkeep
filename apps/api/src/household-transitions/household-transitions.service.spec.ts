@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { HouseholdTransitionsService } from './household-transitions.service';
@@ -40,6 +40,39 @@ describe('HouseholdTransitionsService readiness check', () => {
 });
 
 describe('HouseholdTransitionsService trusted access', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-30T00:00:00.000Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('rejects a pending invitation at its expiration time before creating a grant', async () => {
+    const transaction = vi.fn();
+    const prisma = {
+      trustedAccessInvitation: {
+        findUnique: vi.fn().mockResolvedValue({
+          status: 'PENDING',
+          expiresAt: new Date(),
+          recipientEmail: 'spouse@example.com',
+          ownerUserId: 'owner-1',
+        }),
+      },
+      $transaction: transaction,
+    } as unknown as PrismaService;
+
+    await expect(
+      new HouseholdTransitionsService(prisma).acceptTrustedAccessInvitation(
+        'spouse-user',
+        'spouse@example.com',
+        'a'.repeat(32),
+      ),
+    ).rejects.toThrow('invalid or expired');
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it('stores only a hash of a one-time invitation code and records the invitation', async () => {
     const create = vi.fn().mockResolvedValue({
       id: 'invite-1',

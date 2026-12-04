@@ -27,7 +27,7 @@ export function OfflineIndicator() {
       className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 rounded-lg bg-yellow-500 px-4 py-2 text-sm font-medium text-white shadow-lg"
       role="alert"
     >
-      You are offline. Changes will sync when reconnected.
+      You are offline. Reconnect to save changes.
     </div>
   );
 }

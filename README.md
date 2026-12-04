@@ -55,7 +55,7 @@ packages/
 - **Readiness foundations** — Deterministic Protection, Provision, Prosperity, and Peace signals with score history and explicit data coverage
 - **Readiness comparisons** — Temporarily vary or remove an already-evaluated factor to see a deterministic before/after comparison, without saving a scenario or forecasting an outcome
 - **Encrypted backups and recovery** — Manual AES-256-GCM backups with a user passphrase, optional scheduled deployment-local backups, paired off-site encrypted copies, and in-app restore controls
-- **Progressive Web App** — Offline support, installable on any device
+- **Progressive Web App** — Installable app. Viewing private records and saving changes require a connection
 - **Docker Compose** — Single-command self-hosted deployment with pre-built images
 
 ## Screenshots
@@ -425,7 +425,7 @@ For a containerized one-time baseline, set `WARDKEEP_BASELINE_EXISTING_DATABASE=
 | Debt payoff calculator                                                                                                        | ✅     |
 | Cash-flow 90-day forecast                                                                                                     | ✅     |
 | Encrypted backups                                                                                                             | ✅     |
-| PWA / offline support                                                                                                         | ✅     |
+| Installable PWA                                                                                                         | ✅     |
 | Docker self-hosted deployment                                                                                                 | ✅     |
 | Pre-built images on GHCR                                                                                                      | ✅     |
 | CI/CD pipeline                                                                                                                | ✅     |

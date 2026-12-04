@@ -46,7 +46,7 @@ export class TimelineService {
     const end = new Date(start);
     end.setUTCDate(end.getUTCDate() + days);
 
-    const [recurring, policies, income, plannedExpenses, payoffPlans, budgets, goals, vehicleMaintenance, homeMaintenance, cashflowEvents] = await Promise.all([
+    const [recurring, policies, income, plannedExpenses, payoffPlans, budgets, goals, vehicleMaintenance, homeMaintenance, cashflowEvents, vehicles] = await Promise.all([
       this.prisma.recurringTransaction.findMany({
         where: {
           userId,
@@ -58,6 +58,7 @@ export class TimelineService {
       }),
       this.prisma.insurancePolicy.findMany({
         where: { userId, isActive: true, renewalDate: { gte: start, lte: end } },
+        include: { residence: { select: { label: true } } },
         orderBy: { renewalDate: 'asc' },
       }),
       this.prisma.incomeSource.findMany({
@@ -82,11 +83,12 @@ export class TimelineService {
         include: { vehicle: true },
         orderBy: { dueDate: 'asc' },
       }),
-      this.prisma.homeMaintenanceTask.findMany({ where: { userId, completedAt: null, dueDate: { gte: start, lte: end } }, include: { homeAsset: true }, orderBy: { dueDate: 'asc' } }),
+      this.prisma.homeMaintenanceTask.findMany({ where: { userId, completedAt: null, dueDate: { gte: start, lte: end } }, include: { homeAsset: { include: { residence: { select: { label: true } } } } }, orderBy: { dueDate: 'asc' } }),
       this.prisma.cashflowEvent.findMany({
         where: { userId, isActive: true, date: { gte: start, lte: end } },
         orderBy: { date: 'asc' },
       }),
+      this.prisma.vehicle.findMany({ where: { userId, isActive: true, OR: [{ registrationExpirationDate: { gte: start, lte: end } }, { leaseEndDate: { gte: start, lte: end } }] }, include: { insurancePolicy: { select: { id: true, renewalDate: true, provider: true } } }, orderBy: { registrationExpirationDate: 'asc' } }),
     ]);
 
     return [
@@ -106,7 +108,7 @@ export class TimelineService {
         pillar: 'protection' as const,
         date: record.renewalDate!,
         title: `${record.provider} ${record.type.toLowerCase().replace('_', ' ')} renewal`,
-        detail: 'Recorded policy renewal',
+        detail: `${record.residence ? `${record.residence.label} · ` : ''}Recorded policy renewal`,
         href: '/insurance',
         actionRequired: true,
       })),
@@ -220,7 +222,12 @@ export class TimelineService {
         href: '/vehicles',
         actionRequired: true,
       })),
-      ...homeMaintenance.map((record) => ({ id: `home-maintenance-${record.id}`, kind: 'HOME_MAINTENANCE' as const, pillar: 'protection' as const, date: record.dueDate!, title: record.name, detail: `${record.homeAsset ? `${record.homeAsset.name} · ` : ''}recorded home-maintenance reminder${record.estimatedCost ? ` · ${this.currency(record.estimatedCost.toString())} estimated` : ''}`, href: '/home-maintenance', actionRequired: true })),
+      ...vehicles.flatMap((vehicle) => [
+        ...(vehicle.registrationExpirationDate ? [{ id: `vehicle-registration-${vehicle.id}`, kind: 'VEHICLE_MAINTENANCE' as const, pillar: 'protection' as const, date: vehicle.registrationExpirationDate, title: `${vehicle.year ?? ''} ${vehicle.make} ${vehicle.model} registration`.trim(), detail: 'Recorded vehicle registration expiration', href: '/vehicles', actionRequired: true }] : []),
+        ...(vehicle.leaseEndDate ? [{ id: `vehicle-lease-${vehicle.id}`, kind: 'VEHICLE_MAINTENANCE' as const, pillar: 'provision' as const, date: vehicle.leaseEndDate, title: `${vehicle.year ?? ''} ${vehicle.make} ${vehicle.model} lease end`.trim(), detail: 'Recorded lease end date', href: '/vehicles', actionRequired: true }] : []),
+        ...(vehicle.insurancePolicy?.renewalDate && !policies.some((policy) => policy.id === vehicle.insurancePolicyId) ? [{ id: `vehicle-policy-${vehicle.id}`, kind: 'POLICY_RENEWAL' as const, pillar: 'protection' as const, date: vehicle.insurancePolicy.renewalDate, title: `${vehicle.year ?? ''} ${vehicle.make} ${vehicle.model} insurance renewal`.trim(), detail: `${vehicle.insurancePolicy.provider} auto policy renewal`, href: '/vehicles', actionRequired: true }] : []),
+      ]),
+      ...homeMaintenance.map((record) => ({ id: `home-maintenance-${record.id}`, kind: 'HOME_MAINTENANCE' as const, pillar: 'protection' as const, date: record.dueDate!, title: record.name, detail: `${record.homeAsset?.residence ? `${record.homeAsset.residence.label} · ` : ''}${record.homeAsset ? `${record.homeAsset.name} · ` : ''}recorded home-maintenance reminder${record.estimatedCost ? ` · ${this.currency(record.estimatedCost.toString())} estimated` : ''}`, href: '/home-maintenance', actionRequired: true })),
     ].sort((left, right) => left.date.getTime() - right.date.getTime());
   }
 

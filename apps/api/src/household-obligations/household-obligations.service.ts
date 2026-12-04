@@ -18,10 +18,10 @@ export class HouseholdObligationsService {
 
   async list(userId: string) {
     const obligations = await this.prisma.householdObligation.findMany({
-      where: { userId },
+      where: { userId }, include: { responsibilityMembers: { include: { householdMember: { select: { id: true, displayName: true } } } } },
       orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
     });
-    return obligations.map((obligation) => this.serialize(obligation));
+    return obligations.map((obligation) => ({ ...this.serialize(obligation), responsibility: { scope: obligation.responsibilityScope, members: obligation.responsibilityMembers.map((item) => item.householdMember) } }));
   }
 
   async create(userId: string, dto: Required<Pick<HouseholdObligationInput, 'name' | 'monthlyAmount'>> & HouseholdObligationInput) {

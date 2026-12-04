@@ -1,48 +1,47 @@
-const CACHE_NAME = 'budgetapp-v1';
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-const MAX_QUEUE_SIZE = 100;
+// Private pages and API responses never enter Cache Storage. Only these
+// public install assets may be served offline.
+const PUBLIC_CACHE = 'wardkeep-public-v2';
+const PUBLIC_PATHS = ['/manifest.json', '/icons/icon.svg'];
 
-// App shell files to cache
-const APP_SHELL = ['/', '/dashboard', '/accounts', '/transactions', '/budget', '/settings'];
-
-// Install: cache app shell
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
-  );
-  self.skipWaiting();
+  event.waitUntil(self.skipWaiting());
 });
 
-// Activate: clean old caches
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    (async () => {
+      await caches.delete('budgetapp-v1');
+      await self.clients.claim();
+    })(),
   );
-  self.clients.claim();
 });
 
-// Fetch: network-first for API, cache-first for app shell
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.url.includes('/api/')) {
-    // Network-first for API calls, cache response for offline
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (request.method === 'GET' && response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request))
-    );
-  } else {
-    // Cache-first for app shell
-    event.respondWith(
-      caches.match(request).then((cached) => cached || fetch(request))
-    );
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
+    return;
   }
+
+  if (
+    request.method !== 'GET' ||
+    url.search ||
+    request.headers.has('Authorization') ||
+    !PUBLIC_PATHS.includes(url.pathname)
+  )
+    return;
+
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(PUBLIC_CACHE);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request, { credentials: 'omit', redirect: 'error' });
+      if (response.ok) await cache.put(request, response.clone());
+      return response;
+    })(),
+  );
 });

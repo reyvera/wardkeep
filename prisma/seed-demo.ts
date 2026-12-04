@@ -126,6 +126,19 @@ async function main() {
 
   console.log(`  ✓ Created user: ${DEMO_EMAIL}`);
 
+  // A fictional, intentionally incomplete household exercises household-aware
+  // readiness checks without embedding real personal information.
+  const household = await prisma.household.create({ data: { ownerUserId: user.id, displayName: 'The Morgan Household' } });
+  const [alex, jamie, robin, casey, taylor] = await Promise.all([
+    prisma.householdMember.create({ data: { householdId: household.id, linkedUserId: user.id, displayName: 'Alex Morgan', role: 'ADULT', contributesIncome: true, isFinanciallyResponsible: true } }),
+    prisma.householdMember.create({ data: { householdId: household.id, displayName: 'Jamie Morgan', role: 'ADULT', contributesIncome: false, isFinanciallyResponsible: true } }),
+    prisma.householdMember.create({ data: { householdId: household.id, displayName: 'Robin Morgan', role: 'DEPENDENT' } }),
+    prisma.householdMember.create({ data: { householdId: household.id, displayName: 'Casey Morgan', role: 'DEPENDENT' } }),
+    prisma.householdMember.create({ data: { householdId: household.id, displayName: 'Taylor Morgan', role: 'DEPENDENT' } }),
+  ]);
+  void robin; void casey; void taylor;
+  console.log('  ✓ Created fictional household: 2 adults, 3 dependents, 1 income contributor');
+
   // Create categories
   const categoryNames = [
     'Income',
@@ -168,8 +181,19 @@ async function main() {
   const _mortgage = await prisma.account.create({
     data: { name: 'Home Mortgage', type: 'MORTGAGE', userId: user.id, initialBalance: '245000.00' },
   });
+  const autoLoan = await prisma.account.create({
+    data: { name: 'Honda Financial', type: 'LOAN', userId: user.id, initialBalance: '18420.00' },
+  });
+  const primaryRealEstate = await prisma.account.create({
+    data: { name: 'Morgan Primary Home', type: 'REAL_ESTATE', userId: user.id, initialBalance: '0.00' },
+  });
 
-  console.log('  ✓ Created 4 accounts');
+  console.log('  ✓ Created 6 accounts');
+  await Promise.all([
+    prisma.account.update({ where: { id: checking.id }, data: { ownershipScope: 'SHARED', ownershipMembers: { create: [{ householdMemberId: alex.id }, { householdMemberId: jamie.id }] } } }),
+    prisma.account.update({ where: { id: creditCard.id }, data: { ownershipScope: 'MEMBER', ownershipMembers: { create: { householdMemberId: alex.id } } } }),
+    prisma.account.update({ where: { id: _mortgage.id }, data: { ownershipScope: 'HOUSEHOLD' } }),
+  ]);
 
   // Create debt profiles for liability accounts (auto-sync with debt payoff)
   await prisma.debtProfile.create({
@@ -179,6 +203,15 @@ async function main() {
       apr: '0.1999',
       minimumPayment: '35.00',
       priority: 1,
+    },
+  });
+  const autoDebt = await prisma.debtProfile.create({
+    data: {
+      userId: user.id,
+      accountId: autoLoan.id,
+      apr: '0.0499',
+      minimumPayment: '420.00',
+      priority: 3,
     },
   });
   await prisma.debtProfile.create({
@@ -191,6 +224,10 @@ async function main() {
     },
   });
   console.log('  ✓ Created debt profiles for liability accounts');
+  await prisma.debtProfile.updateMany({ where: { userId: user.id, accountId: _mortgage.id }, data: { responsibilityScope: 'HOUSEHOLD' } });
+  const primaryRealEstateProfile = await prisma.realEstateProfile.create({ data: { accountId: primaryRealEstate.id, mortgageAccountId: _mortgage.id, recordedValue: '425000.00', valuationDate: new Date('2026-09-01') } });
+  const cardDebt = await prisma.debtProfile.findUniqueOrThrow({ where: { accountId: creditCard.id } });
+  await prisma.debtProfile.update({ where: { id: cardDebt.id }, data: { responsibilityScope: 'MEMBER', responsibilityMembers: { create: { householdMemberId: alex.id } } } });
 
   await prisma.savedPayoffPlan.create({
     data: {
@@ -254,6 +291,12 @@ async function main() {
       },
     ],
   });
+  const autoPolicy = await prisma.insurancePolicy.findFirstOrThrow({
+    where: { userId: user.id, type: 'AUTO', isActive: true },
+  });
+  const homePolicy = await prisma.insurancePolicy.findFirstOrThrow({
+    where: { userId: user.id, type: 'HOME', isActive: true },
+  });
   console.log('  ✓ Created 3 insurance policies (including one upcoming renewal)');
 
   const estateReview = new Date();
@@ -284,6 +327,7 @@ async function main() {
   await prisma.incomeSource.create({
     data: {
       userId: user.id,
+      householdMemberId: alex.id,
       name: 'Primary employment',
       kind: 'EMPLOYMENT',
       frequency: 'SEMI_MONTHLY',
@@ -293,6 +337,9 @@ async function main() {
       notes: 'Demo planning context only; this record does not predict future income.',
     },
   });
+  const protectionPolicies = await prisma.insurancePolicy.findMany({ where: { userId: user.id, type: { in: ['LIFE', 'DISABILITY'] } }, select: { id: true, type: true } });
+  // Life coverage is explicitly linked; disability remains intentionally unknown.
+  await prisma.insurancePolicyMember.createMany({ data: protectionPolicies.filter((policy) => policy.type === 'LIFE').map((policy) => ({ insurancePolicyId: policy.id, householdMemberId: alex.id, role: 'INSURED_PERSON' })) });
   console.log('  ✓ Created 1 income-source planning record');
 
   const dependentReview = new Date();
@@ -377,19 +424,28 @@ async function main() {
       make: 'Honda',
       model: 'CR-V',
       year: 2022,
-      mileage: 31800,
+      mileage: 48250,
+      mileageUpdatedAt: new Date('2026-09-01'),
+      householdOwnershipScope: 'SHARED',
+      ownershipMembers: { create: [{ householdMemberId: alex.id }, { householdMemberId: jamie.id }] },
+      debtProfileId: autoDebt.id,
+      insurancePolicyId: autoPolicy.id,
+      registrationExpirationDate: new Date('2026-10-12'),
+      registrationStateOrRegion: 'CA',
       estimatedValue: '26500.00',
       valuationSource: 'Manual demo estimate',
       valuedAt: new Date(),
-      loanBalance: '11800.00',
-      maintenance: { create: { name: 'Oil change', dueDate: oilChangeDue, dueMileage: 32500, estimatedCost: '85.00' } },
+      loanBalance: '18420.00',
+      maintenance: { create: { name: 'Oil change', dueDate: oilChangeDue, dueMileage: 48670, estimatedCost: '85.00' } },
     },
   });
   const hvacFilterDue = new Date();
   hvacFilterDue.setDate(hvacFilterDue.getDate() + 10);
-  await prisma.homeAsset.create({
+  const mainHvac = await prisma.homeAsset.create({
     data: { userId: user.id, name: 'Main HVAC', type: 'Heating and cooling', installedAt: new Date('2016-06-01'), expectedLifespanYears: 15, replacementCost: '8500.00', tasks: { create: { userId: user.id, name: 'Replace HVAC filter', dueDate: hvacFilterDue, estimatedCost: '35.00' } } },
   });
+  const primaryResidence = await prisma.residence.create({ data: { userId: user.id, label: 'Primary Home', type: 'HOUSE', tenure: 'OWNED', isPrimaryResidence: true, householdOwnershipScope: 'SHARED', realEstateProfileId: primaryRealEstateProfile.id, insurancePolicyId: homePolicy.id, ownershipMembers: { create: [{ householdMemberId: alex.id }, { householdMemberId: jamie.id }] } } });
+  await prisma.homeAsset.update({ where: { id: mainHvac.id }, data: { residenceId: primaryResidence.id } });
   const gutterDue = new Date();
   gutterDue.setDate(gutterDue.getDate() + 25);
   await prisma.homeMaintenanceTask.create({ data: { userId: user.id, name: 'Clean gutters', dueDate: gutterDue, estimatedCost: '180.00' } });

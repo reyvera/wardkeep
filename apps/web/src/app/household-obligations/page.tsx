@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 
 import { apiClient } from '@/lib/api-client';
+import { HouseholdContextEditor } from '@/components/household-context-editor';
 
 interface HouseholdObligation {
   id: string;
@@ -14,6 +15,7 @@ interface HouseholdObligation {
   reviewDate: string | null;
   notes: string | null;
   isActive: boolean;
+  responsibility?: { scope: 'HOUSEHOLD' | 'MEMBER' | 'SHARED' | 'UNKNOWN'; members: Array<{ id: string; displayName: string }> };
 }
 
 const emptyForm = {
@@ -200,6 +202,7 @@ export default function HouseholdObligationsPage() {
                 {obligation.notes && (
                   <p className="mt-2 text-sm text-content-tertiary">{obligation.notes}</p>
                 )}
+                <HouseholdContextEditor endpoint={`/household-record-relationships/obligations/${obligation.id}`} label="Responsibility" initialScope={obligation.responsibility?.scope ?? 'UNKNOWN'} initialMemberIds={obligation.responsibility?.members.map((member) => member.id) ?? []} />
               </div>
               <div className="flex gap-1">
                 <button

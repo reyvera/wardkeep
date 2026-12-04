@@ -59,6 +59,7 @@ interface ReadinessExplanation {
         supportingEvidence: string[];
         missingInputs: string[];
         recommendedAction: string | null;
+        actionTarget?: { href: string } | null;
         scoreImpact: number | null;
         maximumPossibleContribution: number | null;
       }>;
@@ -87,6 +88,24 @@ interface ReadinessExplanation {
     }
   >;
   changeWindow: 'since_last_visit' | 'since_last_snapshot' | 'none';
+}
+
+interface PillarHistoryEntry {
+  snapshotId: string;
+  recordedAt: string;
+  score: number;
+  previousScore: number | null;
+  delta: number | null;
+  detailedHistoryAvailable: boolean;
+  changedChecks: Array<{
+    checkId: string;
+    title: string;
+    status: string;
+    previousStatus: string | null;
+    classification: string;
+    explanation: string | null;
+    versionTransition: boolean;
+  }>;
 }
 
 const PILLARS: Record<
@@ -225,6 +244,11 @@ export default function ReadinessPillarPage() {
     queryKey: ['readiness-explanation'],
     queryFn: () => apiClient.get<ReadinessExplanation>('/readiness/explain'),
   });
+  const historyQuery = useQuery({
+    queryKey: ['readiness-pillar-history', pillar],
+    queryFn: () => apiClient.get<PillarHistoryEntry[]>(`/readiness/history/pillars/${pillar}?limit=4`),
+    enabled: Boolean(meta),
+  });
 
   if (!meta) {
     return (
@@ -271,6 +295,7 @@ export default function ReadinessPillarPage() {
   const audit = explanation.audit;
   const Icon = meta.icon;
   const color = assessment.score === null ? 'var(--text-tertiary)' : scoreColor(score);
+  const latestHistory = historyQuery.data?.[0];
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -406,6 +431,32 @@ export default function ReadinessPillarPage() {
         </section>
       )}
 
+      {latestHistory && (
+        <section className="card">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="card-title">RECENT CHANGES</h2>
+              {latestHistory.detailedHistoryAvailable ? (
+                latestHistory.changedChecks.length > 0 ? (
+                  <ul className="mt-3 divide-y divide-edge">
+                    {latestHistory.changedChecks.slice(0, 3).map((change) => (
+                      <li key={change.checkId} className="py-3 first:pt-0 last:pb-0">
+                        <p className="text-sm font-medium text-content-primary">{change.title}</p>
+                        <p className="mt-1 text-xs text-content-tertiary">
+                          {change.versionTransition ? 'Evaluation updated' : `${change.previousStatus?.replace(/_/g, ' ') ?? 'Previously recorded'} → ${change.status.replace(/_/g, ' ')}`}
+                        </p>
+                        {change.explanation && <p className="mt-1 text-sm leading-6 text-content-secondary">{change.explanation}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="mt-2 text-sm text-content-secondary">No meaningful check changes were recorded in this update.</p>
+              ) : <p className="mt-2 text-sm text-content-secondary">Detailed check history was not recorded for the previous update.</p>}
+              {latestHistory.detailedHistoryAvailable && <Link href={`/dashboard/readiness/${pillar}/history`} className="btn-secondary mt-4 text-xs">View history</Link>}
+            </div>
+          </div>
+        </section>
+      )}
+
       {audit && (
         <section className="card">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -431,9 +482,7 @@ export default function ReadinessPillarPage() {
                 {check.missingInputs.length > 0 && (
                   <p className="mt-1 text-xs text-accent-yellow">Unknown: {check.missingInputs.join(' · ')}</p>
                 )}
-                {check.recommendedAction && (
-                  <p className="mt-1 text-xs text-content-primary">Next action: {check.recommendedAction}</p>
-                )}
+                {check.recommendedAction && (check.actionTarget ? <Link href={check.actionTarget.href} className="btn-secondary mt-2 text-xs">{check.recommendedAction}</Link> : <p className="mt-1 text-xs text-content-primary">Next action: {check.recommendedAction}</p>)}
                 <details className="mt-2 text-xs text-content-tertiary">
                   <summary className="cursor-pointer">Calculation details</summary>
                   <p className="mt-1">Check ID: {check.id}{check.maximumPossibleContribution !== null ? ` · importance: ${check.maximumPossibleContribution}` : ''}</p>

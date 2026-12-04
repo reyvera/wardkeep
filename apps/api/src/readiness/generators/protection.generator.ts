@@ -552,6 +552,12 @@ export function emergencyFundSignal(totalLiquid: Decimal, burnRate: HouseholdBur
     financialImpact: new Decimal(amountNeeded).gt(0)
       ? { amount: amountNeeded, label: 'Recorded reserve target gap' }
       : undefined,
+    historicalFacts: {
+      liquidReserves: Number(totalLiquid.toFixed(2)),
+      essentialMonthlyExpenses: Number(monthlyExpenses.toFixed(2)),
+      coverageMonths: Number(monthsCoverage.toFixed(4)),
+      targetMonths,
+    },
   });
 
   return signals;

@@ -39,8 +39,22 @@ export interface ReadinessCheckResult {
   supportingEvidence: string[];
   explanation: string;
   recommendedAction: string | null;
+  /** Optional runtime navigation metadata; it is never persisted or scored. */
+  actionTarget?: { href: string } | null;
   relevanceDate: Date | null;
   sourceCalculation: { capabilityId: string; signalCount: number; weightedImpact: number | null };
+  /** Optional compact source facts for historical explanation. */
+  historicalFacts?: Record<string, unknown>;
+}
+export interface ReadinessCheckOverride {
+  applicable: boolean;
+  status?: ReadinessCheckStatus;
+  missingInputs?: string[];
+  supportingEvidence?: string[];
+  explanation?: string;
+  recommendedAction?: string | null;
+  actionTarget?: { href: string } | null;
+  historicalFacts?: Record<string, unknown>;
 }
 
 /**
@@ -57,6 +71,9 @@ export const READINESS_CHECK_REGISTRY: readonly ReadinessCheckDefinition[] = [
   { id: 'WK-PROT-010', version: 1, pillar: 'protection', domain: 'PROTECTION', title: 'Income context review', description: 'Checks review timing for recorded income sources; it does not predict job security.', capabilityId: 'income-sources', requiredInputs: ['Active income sources', 'Review dates'], recommendedAction: 'Review whether your recorded income context is current.' },
   { id: 'WK-PROT-011', version: 1, pillar: 'protection', domain: 'PROTECTION', title: 'Dependent planning review', description: 'Checks review timing for recorded dependents; it does not assess care adequacy.', capabilityId: 'dependents', requiredInputs: ['Dependent records', 'Review dates'], recommendedAction: 'Review the household planning context for recorded dependents.' },
   { id: 'WK-PROT-012', version: 1, pillar: 'protection', domain: 'PROTECTION', title: 'Secondary liquidity', description: 'Flags nearly exhausted recorded credit capacity without treating credit as cash.', capabilityId: 'secondary-liquidity', requiredInputs: ['Credit limits', 'Recorded credit balances'], recommendedAction: 'Review available credit and avoid relying on it as an emergency reserve.' },
+  { id: 'WK-PROT-013', version: 1, pillar: 'protection', domain: 'PROTECTION', title: 'Dependent household income protection', description: 'Uses recorded household members and policy relationships; it never infers coverage or adequacy.', capabilityId: 'dependent-income-protection', requiredInputs: ['Active household members', 'Income contributors', 'Life policy-to-member relationships'], recommendedAction: 'Record which household member each life policy insures.', applicability: 'conditional' },
+  { id: 'WK-PROT-014', version: 1, pillar: 'protection', domain: 'PROTECTION', title: 'Household income concentration', description: 'Shows recorded income-contributor concentration without estimating income shares.', capabilityId: 'income-concentration', requiredInputs: ['Active household members', 'Income contributors'], recommendedAction: 'Review protection information for the recorded income contributor.', applicability: 'conditional' },
+  { id: 'WK-PROT-015', version: 1, pillar: 'protection', domain: 'PROTECTION', title: 'Disability coverage completeness', description: 'Uses recorded policy-to-member relationships; it does not evaluate adequacy or claims eligibility.', capabilityId: 'disability-coverage-completeness', requiredInputs: ['Active household members', 'Income contributors', 'Disability policy-to-member relationships'], recommendedAction: 'Add disability coverage information for the recorded income contributor.', applicability: 'conditional' },
   { id: 'WK-PROV-001', version: 1, pillar: 'provision', domain: 'PROVISION', title: 'Budget pace', description: 'Compares current-month spending with recorded budget allocations.', capabilityId: 'budgets', requiredInputs: ['Current budget allocations', 'Current-month transactions'], recommendedAction: 'Review the budget and remaining planned spending.' },
   { id: 'WK-PROV-003', version: 1, pillar: 'provision', domain: 'PROVISION', title: 'Projected cash window', description: 'Checks the deterministic short-term cash-flow projection from recorded events.', capabilityId: 'cashflow', requiredInputs: ['Account balances', 'Confirmed recurring transactions', 'Saved cash-flow events'], recommendedAction: 'Review the projected cash window and upcoming recorded obligations.' },
   { id: 'WK-PROV-005', version: 1, pillar: 'provision', domain: 'OBLIGATIONS', title: 'Upcoming recurring bills', description: 'Compares upcoming recorded recurring bills with liquid funds.', capabilityId: 'recurring', requiredInputs: ['Confirmed recurring bills', 'Liquid account balances'], recommendedAction: 'Review upcoming recurring bills and the funds available for them.' },
@@ -66,6 +83,11 @@ export const READINESS_CHECK_REGISTRY: readonly ReadinessCheckDefinition[] = [
   { id: 'WK-PROS-003', version: 1, pillar: 'prosperity', domain: 'FINANCIAL_HEALTH', title: 'Debt burden and payoff progress', description: 'Evaluates recorded debt obligations and payoff-plan progress.', capabilityId: 'debt', requiredInputs: ['Debt accounts', 'Debt profiles', 'Recorded income or payoff plans'], recommendedAction: 'Review debt obligations and the recorded payoff plan.' },
   { id: 'WK-PEACE-005', version: 1, pillar: 'peace', domain: 'PEACE', title: 'Household attention load', description: 'Derives a summary from direct readiness, stability, and recorded attention items.', capabilityId: 'derived-peace', requiredInputs: ['Direct readiness pillars', 'Readiness history'], recommendedAction: 'Address the highest-priority deterministic household action.' },
   { id: 'WK-PEACE-007', version: 1, pillar: 'peace', domain: 'VEHICLES', title: 'Vehicle maintenance timing', description: 'Flags recorded maintenance that is due or overdue; it does not assess vehicle safety.', capabilityId: 'vehicle-maintenance', requiredInputs: ['Vehicle maintenance records'], recommendedAction: 'Review the recorded vehicle maintenance item.', applicability: 'conditional' },
+  { id: 'WK-VEH-001', version: 1, pillar: 'protection', domain: 'VEHICLES', title: 'Vehicle registration timing', description: 'Uses a recorded registration expiration date; it does not verify DMV status.', capabilityId: 'vehicle-registration', requiredInputs: ['Active vehicle registration expiration date'], recommendedAction: 'Review the recorded vehicle registration.', applicability: 'conditional' },
+  { id: 'WK-VEH-002', version: 1, pillar: 'protection', domain: 'VEHICLES', title: 'Vehicle insurance relationship', description: 'Uses a user-recorded auto-policy link; an absent link is not evidence of no insurance.', capabilityId: 'vehicle-insurance-relationship', requiredInputs: ['Active vehicle', 'Recorded auto policy relationship'], recommendedAction: 'Link the relevant auto policy to this vehicle.', applicability: 'conditional' },
+  { id: 'WK-HOME-001', version: 1, pillar: 'peace', domain: 'PROPERTY', title: 'Residence insurance relationship', description: 'Uses a recorded residence-policy relationship; an absent link is not evidence of no insurance.', capabilityId: 'residence-insurance-relationship', requiredInputs: ['Active residence', 'Recorded compatible insurance policy relationship'], recommendedAction: 'Link the relevant insurance policy to this residence.', applicability: 'conditional' },
+  { id: 'WK-HOME-002', version: 1, pillar: 'peace', domain: 'PROPERTY', title: 'Property-tax awareness', description: 'Uses recorded mortgage-escrow property-tax facts; it does not infer tax obligations from expense names.', capabilityId: 'residence-property-tax', requiredInputs: ['Active owned residence', 'Recorded property-tax handling'], recommendedAction: 'Record how property tax is handled for this residence.', applicability: 'conditional' },
+  { id: 'WK-HOME-003', version: 1, pillar: 'peace', domain: 'PROPERTY', title: 'Home maintenance timing', description: 'Aggregates due dates from recorded home-maintenance tasks; it does not assess asset lifespan or replacement risk.', capabilityId: 'residence-maintenance-timing', requiredInputs: ['Active residence', 'Recorded home-maintenance due dates'], recommendedAction: 'Review the recorded home-maintenance tasks.', applicability: 'conditional' },
 ] as const;
 
 export function checkDefinitionForCapability(capabilityId: string): ReadinessCheckDefinition | undefined { return READINESS_CHECK_REGISTRY.find((check) => check.capabilityId === capabilityId); }
@@ -82,14 +104,15 @@ function statusFor(signals: readonly Signal[]): ReadinessCheckStatus {
 }
 
 /** Adapts published deterministic signals into a complete, stable check catalog. */
-export function evaluateReadinessChecks(signals: readonly Signal[]): ReadinessCheckResult[] {
+export function evaluateReadinessChecks(signals: readonly Signal[], overrides: Record<string, ReadinessCheckOverride> = {}): ReadinessCheckResult[] {
   return READINESS_CHECK_REGISTRY.map((definition) => {
     const matches = signals.filter((signal) => signal.capabilityId === definition.capabilityId);
     const totalWeight = matches.reduce((sum, signal) => sum + (signal.weight ?? 1), 0);
     const weightedImpact = totalWeight === 0 ? null : matches.reduce((sum, signal) => sum + signal.magnitude * (signal.weight ?? 1), 0) / totalWeight;
+    const override = overrides[definition.capabilityId];
     const applicability = definition.applicability ?? 'required';
-    const status = matches.length === 0 && applicability !== 'required' ? 'NOT_APPLICABLE' : statusFor(matches);
-    return { id: definition.id, version: definition.version, calculationVersion: `${definition.id.toLowerCase()}-v${definition.version}`, pillar: definition.pillar, domain: definition.domain, applicability, title: definition.title, description: definition.description, status, severity: matches.length === 0 ? 0 : Math.max(...matches.map((signal) => Math.min(10, Math.abs(signal.magnitude)))), confidence: matches.length === 0 ? 0 : 1, requiredInputs: definition.requiredInputs, missingInputs: status === 'UNKNOWN' ? definition.requiredInputs : [], supportingEvidence: matches.map((signal) => signal.summary), explanation: status === 'NOT_APPLICABLE' ? 'This optional or conditional check is not applicable from the current recorded household profile.' : matches.length === 0 ? `Wardkeep cannot evaluate this check until it has: ${definition.requiredInputs.join(', ')}.` : matches.map((signal) => signal.summary).join(' '), recommendedAction: status === 'HEALTHY' || status === 'INFO' || status === 'UNKNOWN' || status === 'NOT_APPLICABLE' ? null : definition.recommendedAction, relevanceDate: matches.reduce<Date | null>((soonest, signal) => !signal.relevanceDate || (soonest && signal.relevanceDate >= soonest) ? soonest : signal.relevanceDate, null), sourceCalculation: { capabilityId: definition.capabilityId, signalCount: matches.length, weightedImpact } };
+    const status = override ? (override.applicable ? (override.status ?? 'UNKNOWN') : 'NOT_APPLICABLE') : (matches.length === 0 && applicability !== 'required' ? 'NOT_APPLICABLE' : statusFor(matches));
+    return { id: definition.id, version: definition.version, calculationVersion: `${definition.id.toLowerCase()}-v${definition.version}`, pillar: definition.pillar, domain: definition.domain, applicability, title: definition.title, description: definition.description, status, severity: matches.length === 0 ? 0 : Math.max(...matches.map((signal) => Math.min(10, Math.abs(signal.magnitude)))), confidence: status === 'UNKNOWN' || status === 'NOT_APPLICABLE' ? 0 : 1, requiredInputs: definition.requiredInputs, missingInputs: override?.missingInputs ?? (status === 'UNKNOWN' ? definition.requiredInputs : []), supportingEvidence: override?.supportingEvidence ?? matches.map((signal) => signal.summary), explanation: override?.explanation ?? (status === 'NOT_APPLICABLE' ? 'This optional or conditional check is not applicable from the current recorded household profile.' : matches.length === 0 ? `Wardkeep cannot evaluate this check until it has: ${definition.requiredInputs.join(', ')}.` : matches.map((signal) => signal.summary).join(' ')), recommendedAction: override?.recommendedAction ?? (status === 'HEALTHY' || status === 'INFO' || status === 'UNKNOWN' || status === 'NOT_APPLICABLE' ? null : definition.recommendedAction), actionTarget: override?.actionTarget ?? null, historicalFacts: override?.historicalFacts ?? matches[0]?.historicalFacts, relevanceDate: matches.reduce<Date | null>((soonest, signal) => !signal.relevanceDate || (soonest && signal.relevanceDate >= soonest) ? soonest : signal.relevanceDate, null), sourceCalculation: { capabilityId: definition.capabilityId, signalCount: matches.length, weightedImpact } };
   });
 }
 
