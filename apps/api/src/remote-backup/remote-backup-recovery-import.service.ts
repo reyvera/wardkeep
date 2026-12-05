@@ -33,7 +33,7 @@ export class RemoteBackupRecoveryImportService {
         checksum: redemption.checksum,
         destinationPath: archivePath,
       });
-      return this.backups.restoreRemoteArchive(
+      return await this.backups.restoreRemoteArchive(
         input.userId,
         archivePath,
         RemoteBackupRecoveryClass.PORTABLE_MANUAL,

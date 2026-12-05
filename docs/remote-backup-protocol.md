@@ -177,6 +177,17 @@ Redeeming it creates a short-lived recovery session that may download that
 archive once over HTTPS. It cannot list other blobs,
 upload data, pair a regular peer, or access source-tied automated archives.
 
+On a fresh replacement, recover the original owner's login identity from a
+trusted identity or database backup before importing the application archive.
+Financial records retain the original Wardkeep user ID. Registering the same
+email generates a different ID. The encrypted application archive omits login
+credentials. Keep the identity backup and manual recovery passphrase available
+independently of the failed installation.
+
+Create a new portable archive after upgrading to include income contributors
+and account, debt, recurring-item, obligation, and policy member links. An older
+archive can only recover the relationships it recorded.
+
 The new deployment verifies the download digest, asks for the manual recovery
 passphrase locally, validates the archive before any write, and invalidates the
 recovery session after the download attempt. The receiver audits offer creation,
